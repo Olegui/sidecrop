@@ -98,6 +98,7 @@ Section
   SetOutPath "$INSTDIR"
   File "/oname=${EXE}" "target\release\sidecrop.exe"
   File "assets\mingcute-LICENSE"
+  File "assets\inter-LICENSE"
   WriteUninstaller "$INSTDIR\desinstalar.exe"
   CreateShortcut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${DESINSTALAR}" "DisplayName" "${NOME}"
@@ -121,6 +122,7 @@ SectionEnd
 Section "Uninstall"
   !insertmacro RETIRAR
   Delete "$INSTDIR\mingcute-LICENSE"
+  Delete "$INSTDIR\inter-LICENSE"
   Delete "$INSTDIR\desinstalar.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NOME}.lnk"

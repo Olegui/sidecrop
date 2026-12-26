@@ -48,6 +48,8 @@ pub enum Acao {
     Refazer,
     Copiar,
     Salvar,
+    /// Só no modo de vídeo.
+    Gravar,
     Cancelar,
 }
 
@@ -111,6 +113,8 @@ pub struct App<'a> {
     /// Marcações antes do gesto ou da edição atual, para o desfazer.
     antes: Vec<Marca>,
     cores_abertas: bool,
+    /// A área escolhida vai ser gravada em vídeo, e não virar um print.
+    video: bool,
     confirmando: bool,
     saindo: bool,
     /// Primeiros quadros do modo de espera, desenhados sem aparecer.
@@ -137,6 +141,7 @@ impl<'a> App<'a> {
         mut capturas: Vec<Captura>,
         resultado: &'a mut Option<(Destino, RgbaImage)>,
         esperar: bool,
+        video: bool,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         // O eframe só mostra a janela principal depois do primeiro quadro.
         #[cfg(windows)]
@@ -214,6 +219,7 @@ impl<'a> App<'a> {
             escrevendo: None,
             antes: Vec::new(),
             cores_abertas: false,
+            video,
             confirmando: false,
             saindo: false,
             aquecendo: esperar,
@@ -279,7 +285,7 @@ impl<'a> App<'a> {
     fn mostrar_tela(&mut self, i: usize, ui: &mut Ui) {
         let tela = ui.ctx().viewport_rect();
         self.telas[i].janela = tela;
-        self.barra = barra::tamanho(ui.ctx());
+        self.barra = barra::tamanho(ui.ctx(), self.video);
         if self.aquecendo {
             // O que for digitado agora era para outro programa.
             ui.input_mut(|e| e.events.clear());
@@ -356,6 +362,7 @@ impl<'a> App<'a> {
                 ferramenta: self.ferramenta,
                 estilo: self.estilo,
                 cores_abertas: self.cores_abertas,
+                video: self.video,
                 solta,
                 acao: &mut acao,
             }
@@ -485,6 +492,12 @@ impl<'a> App<'a> {
         }
         let Some(sel) = self.recorte() else { return };
         self.setas(ui, uniao(&self.areas()), self.escala(sel).recip());
+        if self.video {
+            if ui.memory(|m| m.focused().is_none()) && tecla(Key::Enter) {
+                self.executar(Acao::Gravar, ui);
+            }
+            return;
+        }
         if let Some(n) = self.escolhida
             && (tecla(Key::Delete) || tecla(Key::Backspace))
         {
@@ -608,6 +621,10 @@ impl<'a> App<'a> {
             }
             Acao::Copiar => self.concluir(Destino::Copiar, ui),
             Acao::Salvar => self.concluir(Destino::Salvar, ui),
+            #[cfg(windows)]
+            Acao::Gravar => self.gravar_video(ui),
+            #[cfg(not(windows))]
+            Acao::Gravar => {}
             Acao::Cancelar => self.cancelar(ui),
         }
     }
@@ -852,6 +869,40 @@ impl<'a> App<'a> {
         self.fechar(ui);
     }
 
+    /// Deixa a gravação com outro processo, para este já poder atender um novo print.
+    #[cfg(windows)]
+    fn gravar_video(&mut self, ui: &Ui) {
+        let Some(sel) = self.recorte() else { return };
+        // O vídeo sai de um monitor só: o que tem a maior parte da seleção.
+        let partes = self.telas.iter().map(|t| (t, t.area.intersect(sel)));
+        let Some((tela, parte)) = partes
+            .filter(|(_, p)| p.is_positive())
+            .max_by(|a, b| a.1.area().total_cmp(&b.1.area()))
+        else {
+            return;
+        };
+        let (largura, altura) = tela.imagem.dimensions();
+        let Some([x, y, l, a]) = em_pixels(parte, tela.area, [largura, altura]) else {
+            return;
+        };
+        let area = [
+            tela.lugar[0] + i64::from(x),
+            tela.lugar[1] + i64::from(y),
+            l.into(),
+            a.into(),
+        ];
+        self.fechar(ui);
+        let r = std::env::current_exe().and_then(|exe| {
+            std::process::Command::new(exe)
+                .arg(crate::GRAVAR)
+                .args(area.map(|n| n.to_string()))
+                .spawn()
+        });
+        if let Err(e) = r {
+            crate::erro(&format!("{}\n{e}", t().erro_gravar));
+        }
+    }
+
     fn cancelar(&mut self, ui: &Ui) {
         self.terminar_texto(ui);
         if self.quadro.marcas.is_empty() {
@@ -904,7 +955,7 @@ impl<'a> App<'a> {
         if std::mem::take(&mut self.revelar) {
             encobrir(false);
         }
-        let Some(novas) = self.espera.as_ref().and_then(Espera::nova_captura) else {
+        let Some((novas, video)) = self.espera.as_ref().and_then(Espera::nova_captura) else {
             return;
         };
         for c in novas {
@@ -913,6 +964,7 @@ impl<'a> App<'a> {
                 t.imagem = c.imagem;
             }
         }
+        self.video = video;
         // Só aparece no quadro seguinte, com este já na tela; antes, mostraria o print anterior.
         self.revelar = true;
         ui.ctx().request_repaint();

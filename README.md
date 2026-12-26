@@ -2,7 +2,7 @@
 
 # Sidecrop
 
-Print de tela com marcações para Windows, macOS e Linux. As ferramentas não cobrem a área
+Print de tela com marcações para Windows, macOS e Linux, e gravação de vídeo no Windows. As ferramentas não cobrem a área
 selecionada: a barra fica do lado de fora. Só quando não há espaço, como em tela cheia, ela fica por
 cima; aí dá para arrastá-la, e ela nunca sai na imagem.
 
@@ -52,6 +52,18 @@ A cor e a espessura valem também para a marcação selecionada, e são lembrada
 
 No macOS, use Cmd no lugar de Ctrl.
 
+### Vídeo (só no Windows)
+
+Shift+PrintScreen, ou "Gravar vídeo" no menu da bandeja, abre a mesma seleção; Enter ou "Gravar" começa.
+Durante a gravação ficam na tela um contorno e uma barra com o tempo, que não saem no vídeo. Para terminar,
+clique em "Parar" ou aperte Shift+PrintScreen de novo. O arquivo vai para `Vídeos\Sidecrop`, em MP4 (H.264)
+a 30 quadros por segundo, com o cursor do mouse e sem som. O PrintScreen continua funcionando.
+
+- A área mínima é de 160 × 100, e uma menor é ampliada. Se a seleção pega dois monitores, grava só a parte
+  do que tem a maior área.
+- Termine a gravação antes de atualizar ou remover o programa: o instalador fecha tudo, e o vídeo se perde.
+- No Windows 10, o sistema desenha uma borda amarela no monitor gravado.
+
 ## Instalar no Windows
 
 Baixe o `sidecrop-instalador.exe` da última versão em Releases e abra. Ele instala só para o seu usuário,
@@ -98,3 +110,4 @@ No Windows, `sidecrop --capturar` abre a seleção uma única vez, sem ficar na 
 ## Créditos
 
 Ícones da barra: [MingCute](https://www.mingcute.com), licença Apache 2.0 (`assets/mingcute-LICENSE`).
+Fonte da barra: [Inter](https://rsms.me/inter/), licença SIL OFL 1.1 (`assets/inter-LICENSE`).

@@ -4,44 +4,77 @@ use std::fmt::Display;
 use std::sync::Arc;
 
 use eframe::egui::{
-    Align, Align2, Button, Color32, Context, CursorIcon, FontData, FontDefinitions, FontFamily,
-    FontId, Layout, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind, TextStyle, Ui,
-    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Align2, Color32, Context, CursorIcon, FontData, FontDefinitions, FontFamily, FontId,
+    Layout, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::app::{Acao, Ferramenta};
 use crate::idioma::t;
-use crate::marcas::{CORES, Estilo, TRACOS};
+use crate::marcas::{CORES, Estilo};
 
-const ALTURA: f32 = 42.0;
-const MARGEM: Vec2 = vec2(12.0, 6.0);
-const ESPACO: f32 = 4.0;
-const BOTAO: f32 = 30.0;
-const DIVISORIA: f32 = 9.0;
-const FUNDO: Color32 = Color32::from_gray(32);
-const CLARO: Color32 = Color32::from_gray(230);
+const MARGEM: Vec2 = Vec2::splat(6.0);
+const ESPACO: f32 = 2.0;
+const BOTAO: f32 = 32.0;
+/// Espaço de cada lado do texto de um botão.
+const FOLGA: f32 = 12.0;
+const DIVISORIA: f32 = 13.0;
+const CANTO: f32 = 6.0;
+const FUNDO: Color32 = Color32::from_gray(28);
+/// Separa a barra de um print escuro.
+const BORDA: Color32 = Color32::from_gray(70);
+const CLARO: Color32 = Color32::from_gray(235);
+
+/// Fundo, fundo com o mouse em cima e desenho de um botão.
+type Tom = [Color32; 3];
+const NEUTRO: Tom = [FUNDO, Color32::from_gray(52), Color32::from_gray(205)];
+const ATIVO: Tom = [
+    Color32::from_gray(80),
+    Color32::from_gray(88),
+    Color32::WHITE,
+];
+/// Só na ação principal de cada barra.
+const PRINCIPAL: Tom = [CLARO, Color32::WHITE, FUNDO];
 
 /// A largura acompanha os textos do idioma em uso.
-pub fn tamanho(ctx: &Context) -> Vec2 {
+pub fn tamanho(ctx: &Context, video: bool) -> Vec2 {
     let t = t();
-    let estilo = ctx.global_style();
-    let fonte = TextStyle::Button.resolve(&estilo);
-    let botoes = [t.copiar, t.salvar, t.cancelar]
-        .map(|s| largura(ctx, s.to_owned(), &fonte) + 2.0 * estilo.spacing.button_padding.x);
-    // O rótulo, 6 ferramentas ou cores, 3 ajustes, 3 textos e 2 divisórias.
-    let itens = 1 + 6 + 3 + 3 + 2;
-    let largura = rotulo(ctx)
+    if video {
+        let botoes = [t.gravar, t.cancelar].map(|s| largura_do_botao(ctx, s));
+        // O rótulo, 1 divisória e 2 textos.
+        let largura = rotulo(ctx, true)
+            + DIVISORIA
+            + botoes.iter().sum::<f32>()
+            + 3.0 * ESPACO
+            + 2.0 * MARGEM.x;
+        return vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y);
+    }
+    let botoes = [t.copiar, t.salvar, t.cancelar].map(|s| largura_do_botao(ctx, s));
+    // O rótulo, 6 ferramentas ou cores, 3 ajustes, 3 textos e 3 divisórias.
+    let itens = 1 + 6 + 3 + 3 + 3;
+    let largura = rotulo(ctx, false)
         + 9.0 * BOTAO
-        + 2.0 * DIVISORIA
+        + 3.0 * DIVISORIA
         + botoes.iter().sum::<f32>()
         + (itens - 1) as f32 * ESPACO
         + 2.0 * MARGEM.x;
-    vec2(largura.ceil(), ALTURA)
+    vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y)
 }
 
 /// Largura do espaço das medidas e das dicas: a da maior dica.
-fn rotulo(ctx: &Context) -> f32 {
+fn rotulo(ctx: &Context, video: bool) -> f32 {
     let t = t();
+    if video {
+        return [
+            t.arraste.to_owned(),
+            dica(t.gravar, "Enter"),
+            dica(t.cancelar, "Esc"),
+        ]
+        .map(|d| largura(ctx, d))
+        .into_iter()
+        .fold(120.0, f32::max)
+            + 8.0;
+    }
     let ferramentas = t.ferramentas.iter().zip(FERRAMENTAS);
     let cores = t.cores.iter();
     ferramentas
@@ -56,13 +89,53 @@ fn rotulo(ctx: &Context) -> f32 {
             dica(t.salvar, SALVAR_ATALHO),
             dica(t.cancelar, "Esc"),
         ])
-        .map(|d| largura(ctx, d, &FontId::proportional(LETRA)))
+        .map(|d| largura(ctx, d))
         .fold(120.0, f32::max)
         + 8.0
 }
 
-fn largura(ctx: &Context, texto: String, fonte: &FontId) -> f32 {
-    ctx.fonts_mut(|f| f.layout_no_wrap(texto, fonte.clone(), CLARO).size().x)
+fn largura(ctx: &Context, texto: String) -> f32 {
+    ctx.fonts_mut(|f| f.layout_no_wrap(texto, letra(), CLARO).size().x)
+}
+
+fn largura_do_botao(ctx: &Context, nome: &str) -> f32 {
+    largura(ctx, nome.to_owned()) + 2.0 * FOLGA
+}
+
+/// Espaço do tempo na barra da gravação.
+const TEMPO: f32 = 64.0;
+
+pub fn tamanho_da_gravacao(ctx: &Context) -> Vec2 {
+    let largura = TEMPO + ESPACO + largura_do_botao(ctx, t().parar) + 2.0 * MARGEM.x;
+    vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y)
+}
+
+/// A barra que fica na tela durante a gravação; devolve o botão de parar.
+pub fn gravacao(ui: &mut Ui, lugar: Rect, tempo: &str) -> Response {
+    moldura(ui, lugar);
+    let dentro = lugar.shrink2(MARGEM);
+    ui.painter().text(
+        pos2(dentro.min.x + TEMPO / 2.0, dentro.center().y),
+        Align2::CENTER_CENTER,
+        tempo,
+        letra(),
+        CLARO,
+    );
+    let botao = dentro.with_min_x(dentro.min.x + TEMPO + ESPACO);
+    ui.scope_builder(UiBuilder::new().max_rect(botao), |ui| {
+        botao_de_texto(ui, t().parar, PRINCIPAL)
+    })
+    .inner
+}
+
+fn moldura(ui: &Ui, lugar: Rect) {
+    ui.painter().rect(
+        lugar,
+        CANTO + MARGEM.x,
+        FUNDO,
+        Stroke::new(1.0, BORDA),
+        StrokeKind::Inside,
+    );
 }
 
 fn dica(nome: &str, tecla: impl Display) -> String {
@@ -78,6 +151,8 @@ pub struct Barra<'a> {
     pub ferramenta: Ferramenta,
     pub estilo: Estilo,
     pub cores_abertas: bool,
+    /// Só as medidas, Gravar e Cancelar.
+    pub video: bool,
     /// Está por cima da seleção, então dá para arrastá-la.
     pub solta: bool,
     pub acao: &'a mut Option<Acao>,
@@ -91,37 +166,40 @@ impl Barra<'_> {
         if self.solta {
             fundo = fundo.on_hover_cursor(CursorIcon::Grab);
         }
-        ui.painter().rect_filled(lugar, 6.0, FUNDO);
+        moldura(ui, lugar);
         let conteudo = lugar.shrink2(MARGEM);
         let layout = Layout::left_to_right(Align::Center);
         ui.scope_builder(UiBuilder::new().max_rect(conteudo).layout(layout), |ui| {
             ui.spacing_mut().item_spacing.x = ESPACO;
-            let (rotulo, _) = ui.allocate_exact_size(vec2(rotulo(ui.ctx()), BOTAO), Sense::hover());
+            let (rotulo, _) =
+                ui.allocate_exact_size(vec2(rotulo(ui.ctx(), self.video), BOTAO), Sense::hover());
+            divisoria(ui);
             // As dicas ficam na própria barra: um balão poderia cobrir a seleção.
             let mut dica = (self.solta && fundo.hovered()).then(|| t().arraste.to_owned());
-            if self.cores_abertas {
-                self.cores(ui, &mut dica);
-            } else {
-                self.ferramentas(ui, &mut dica);
-            }
-            divisoria(ui);
-            self.ajustes(ui, &mut dica);
-            divisoria(ui);
             let t = t();
-            self.texto(ui, t.copiar, Acao::Copiar, "Enter", &mut dica);
-            self.texto(ui, t.salvar, Acao::Salvar, SALVAR_ATALHO, &mut dica);
-            self.texto(ui, t.cancelar, Acao::Cancelar, "Esc", &mut dica);
+            if self.video {
+                self.texto(ui, t.gravar, PRINCIPAL, Acao::Gravar, "Enter", &mut dica);
+            } else {
+                if self.cores_abertas {
+                    self.cores(ui, &mut dica);
+                } else {
+                    self.ferramentas(ui, &mut dica);
+                }
+                divisoria(ui);
+                self.ajustes(ui, &mut dica);
+                divisoria(ui);
+                self.texto(ui, t.copiar, PRINCIPAL, Acao::Copiar, "Enter", &mut dica);
+                self.texto(ui, t.salvar, NEUTRO, Acao::Salvar, SALVAR_ATALHO, &mut dica);
+            }
+            self.texto(ui, t.cancelar, NEUTRO, Acao::Cancelar, "Esc", &mut dica);
 
             let [w, h] = self.medidas;
-            let (texto, fonte) = match dica {
-                Some(d) => (d, FontId::proportional(LETRA)),
-                None => (format!("{w} × {h}"), FontId::monospace(LETRA)),
-            };
+            let texto = dica.unwrap_or_else(|| format!("{w} × {h}"));
             ui.painter().text(
-                rotulo.left_center(),
-                Align2::LEFT_CENTER,
+                rotulo.center(),
+                Align2::CENTER_CENTER,
                 texto,
-                fonte,
+                letra(),
                 CLARO,
             );
         });
@@ -143,7 +221,9 @@ impl Barra<'_> {
 
     fn cores(&mut self, ui: &mut Ui, dica: &mut Option<String>) {
         for (i, (nome, cor)) in t().cores.iter().zip(CORES).enumerate() {
-            let r = botao(ui, nome, false, |p, r, _| amostra_de_cor(p, r, cor));
+            let r = botao(ui, nome, self.estilo.cor == i, |p, r, _| {
+                amostra_de_cor(p, r, cor)
+            });
             self.reagir(&r, Acao::Cor(i), || self::dica(nome, i + 1), dica);
         }
     }
@@ -156,9 +236,21 @@ impl Barra<'_> {
         });
         self.reagir(&r, Acao::AbrirCores, || dica_da_cor(nome), dica);
 
-        let largura = TRACOS[self.estilo.traco];
+        let traco = self.estilo.traco;
         let r = botao(ui, t.espessura, false, |p, r, c| {
-            p.line_segment([r.left_center(), r.right_center()], Stroke::new(largura, c));
+            // Os três traços, com o atual em destaque.
+            for (i, (y, altura)) in [(1.0, 1.5), (6.0, 3.0), (12.0, 4.5)]
+                .into_iter()
+                .enumerate()
+            {
+                let linha = Rect::from_min_size(r.min + vec2(0.0, y), vec2(r.width(), altura));
+                let cor = if i == traco {
+                    c
+                } else {
+                    Color32::from_gray(105)
+                };
+                p.rect_filled(linha, altura / 2.0, cor);
+            }
         });
         self.reagir(&r, Acao::Espessura, || self::dica(t.espessura, "G"), dica);
 
@@ -175,11 +267,12 @@ impl Barra<'_> {
         &mut self,
         ui: &mut Ui,
         nome: &str,
+        tom: Tom,
         acao: Acao,
         tecla: &str,
         dica: &mut Option<String>,
     ) {
-        let r = ui.add(Button::new(nome));
+        let r = botao_de_texto(ui, nome, tom);
         self.reagir(&r, acao, || self::dica(nome, tecla), dica);
     }
 
@@ -201,15 +294,16 @@ impl Barra<'_> {
 
 /// Os nomes ficam em `idioma`, na mesma ordem.
 const FERRAMENTAS: [(Ferramenta, char, char); 6] = [
-    (Ferramenta::Selecionar, 'V', '\u{ec75}'), // cursor_line
+    (Ferramenta::Selecionar, 'V', '\u{ec70}'), // cursor_2_fill
     (Ferramenta::Retangulo, 'R', '\u{f23f}'),  // rectangle_line
     (Ferramenta::Elipse, 'E', '\u{f2a7}'),     // round_line
     (Ferramenta::Linha, 'L', '\u{f013}'),      // line_line
     (Ferramenta::Seta, 'S', '\u{e99b}'),       // arrow_right_up_line
-    (Ferramenta::Texto, 'T', '\u{f465}'),      // text_line
+    (Ferramenta::Texto, 'T', '\u{f45b}'),      // text_2_line
 ];
 const DESFAZER: char = '\u{e9d5}'; // back_2_line
 const FAMILIA: &str = "mingcute";
+const INTER: &str = "inter";
 const LETRA: f32 = 13.0;
 const DESFAZER_ATALHO: &str = if cfg!(target_os = "macos") {
     "Cmd+Z"
@@ -222,8 +316,8 @@ const SALVAR_ATALHO: &str = if cfg!(target_os = "macos") {
     "Ctrl+S"
 };
 
-/// As fontes do egui mais os ícones MingCute. O arquivo só tem os glifos usados aqui: para outro
-/// ícone, extraia-o da fonte original (pacote npm `mingcute_icon`).
+/// As fontes do egui, usadas no texto do print, mais a Inter, da barra, e os ícones MingCute. O arquivo
+/// de ícones só tem os glifos usados aqui: para outro, extraia-o da fonte original (pacote npm `mingcute_icon`).
 pub fn fontes() -> FontDefinitions {
     let mut f = FontDefinitions::default();
     let dados = FontData::from_static(include_bytes!("../assets/mingcute.ttf"));
@@ -239,7 +333,18 @@ pub fn fontes() -> FontDefinitions {
             f.families.entry(familia).or_default().push(nome.to_owned());
         }
     }
+    // Depois das outras, para herdar as reservas (símbolos, chinês e japonês).
+    let dados = FontData::from_static(include_bytes!("../assets/inter.ttf"));
+    f.font_data.insert(INTER.to_owned(), Arc::new(dados));
+    let mut nomes = vec![INTER.to_owned()];
+    nomes.extend_from_slice(&f.families[&FontFamily::Proportional]);
+    f.families.insert(FontFamily::Name(INTER.into()), nomes);
     f
+}
+
+/// A letra de todos os textos da barra.
+fn letra() -> FontId {
+    FontId::new(LETRA, FontFamily::Name(INTER.into()))
 }
 
 fn icone(p: &Painter, r: Rect, c: Color32, glifo: char) {
@@ -251,7 +356,7 @@ fn amostra_de_cor(p: &Painter, r: Rect, cor: Color32) {
     let quadrado = Rect::from_center_size(r.center(), Vec2::splat(r.height()));
     p.rect(
         quadrado,
-        3.0,
+        4.0,
         cor,
         Stroke::new(1.0, Color32::from_gray(150)),
         StrokeKind::Inside,
@@ -261,7 +366,7 @@ fn amostra_de_cor(p: &Painter, r: Rect, cor: Color32) {
 fn divisoria(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(DIVISORIA, 20.0), Sense::hover());
     let meio = r.center().x.floor() + 0.5;
-    let traco = Stroke::new(1.0, Color32::from_gray(75));
+    let traco = Stroke::new(1.0, Color32::from_gray(58));
     ui.painter()
         .line_segment([pos2(meio, r.min.y), pos2(meio, r.max.y)], traco);
 }
@@ -272,22 +377,39 @@ fn botao(
     ativo: bool,
     desenho: impl FnOnce(&Painter, Rect, Color32),
 ) -> Response {
-    let (r, resposta) = ui.allocate_exact_size(Vec2::splat(BOTAO), Sense::click());
-    let (fundo, cor) = if ativo {
-        (CLARO, FUNDO)
-    } else if resposta.hovered() {
-        (Color32::from_gray(62), CLARO)
-    } else {
-        (FUNDO, CLARO)
-    };
-    ui.painter().rect_filled(r, 4.0, fundo);
-    if resposta.has_focus() {
-        ui.painter()
-            .rect_stroke(r, 4.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Inside);
-    }
-    desenho(ui.painter(), r.shrink(8.0), cor);
+    let tom = if ativo { ATIVO } else { NEUTRO };
+    let (resposta, cor) = base(ui, Vec2::splat(BOTAO), tom);
+    desenho(ui.painter(), resposta.rect.shrink(8.0), cor);
     resposta.widget_info(|| WidgetInfo::selected(Role::Button, true, ativo, nome));
     resposta
+}
+
+fn botao_de_texto(ui: &mut Ui, nome: &str, tom: Tom) -> Response {
+    let tamanho = vec2(largura_do_botao(ui.ctx(), nome), BOTAO);
+    let (r, cor) = base(ui, tamanho, tom);
+    ui.painter()
+        .text(r.rect.center(), Align2::CENTER_CENTER, nome, letra(), cor);
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, nome));
+    r
+}
+
+/// O fundo e o foco de todo botão da barra; devolve também a cor do que vai por cima.
+fn base(ui: &mut Ui, tamanho: Vec2, [fundo, sobre, cor]: Tom) -> (Response, Color32) {
+    let (r, resposta) = ui.allocate_exact_size(tamanho, Sense::click());
+    // Apertado, volta ao fundo normal: é o retorno do clique.
+    let destaque = resposta.hovered() && !resposta.is_pointer_button_down_on();
+    ui.painter()
+        .rect_filled(r, CANTO, if destaque { sobre } else { fundo });
+    if resposta.has_focus() {
+        // Por fora, para aparecer também no botão claro.
+        ui.painter().rect_stroke(
+            r,
+            CANTO,
+            Stroke::new(1.5, Color32::WHITE),
+            StrokeKind::Outside,
+        );
+    }
+    (resposta, cor)
 }
 
 #[cfg(test)]
@@ -303,45 +425,49 @@ mod tests {
             if idioma.precisa_de_fonte() && idioma.fonte().is_none() {
                 continue;
             }
-            let ctx = Context::default();
-            ctx.set_fonts(fontes());
-            let mut lugar = Rect::NOTHING;
-            let mut acao = None;
-            let saida = ctx.run_ui(RawInput::default(), |ui| {
-                lugar = Rect::from_min_size(Pos2::new(50.0, 50.0), tamanho(ui.ctx()));
-                Barra {
-                    medidas: [3840, 2160],
-                    ferramenta: Ferramenta::Selecionar,
-                    estilo: Estilo { cor: 0, traco: 1 },
-                    cores_abertas: false,
-                    solta: true,
-                    acao: &mut acao,
+            for video in [false, true] {
+                let ctx = Context::default();
+                ctx.set_fonts(fontes());
+                let mut lugar = Rect::NOTHING;
+                let mut acao = None;
+                let mut saida = ctx.run_ui(RawInput::default(), |ui| {
+                    lugar = Rect::from_min_size(Pos2::new(50.0, 50.0), tamanho(ui.ctx(), video));
+                    Barra {
+                        medidas: [3840, 2160],
+                        ferramenta: Ferramenta::Selecionar,
+                        estilo: Estilo { cor: 0, traco: 1 },
+                        cores_abertas: false,
+                        video,
+                        solta: true,
+                        acao: &mut acao,
+                    }
+                    .mostrar(ui, lugar);
+                });
+                saida.textures_delta.clear();
+                let mut direita = 0.0_f32;
+                for s in &saida.shapes {
+                    let r = s.shape.visual_bounding_rect();
+                    direita = direita.max(r.max.x);
+                    if let Shape::Text(t) = &s.shape {
+                        let texto = t.galley.text();
+                        let completa = ctx.fonts_mut(|f| {
+                            let fonte = &t.galley.job.sections[0].format.font_id;
+                            f.has_glyphs(fonte, texto)
+                        });
+                        assert!(completa, "{}: falta letra em {texto}", idioma.codigo);
+                        assert!(
+                            r.max.x <= lugar.max.x - MARGEM.x + 1.0,
+                            "{}: {texto}",
+                            idioma.codigo
+                        );
+                    }
                 }
-                .mostrar(ui, lugar);
-            });
-            let mut direita = 0.0_f32;
-            for s in &saida.shapes {
-                let r = s.shape.visual_bounding_rect();
-                direita = direita.max(r.max.x);
-                if let Shape::Text(t) = &s.shape {
-                    let texto = t.galley.text();
-                    let completa = ctx.fonts_mut(|f| {
-                        let fonte = &t.galley.job.sections[0].format.font_id;
-                        f.has_glyphs(fonte, texto)
-                    });
-                    assert!(completa, "{}: falta letra em {texto}", idioma.codigo);
-                    assert!(
-                        r.max.x <= lugar.max.x - MARGEM.x + 1.0,
-                        "{}: {texto}",
-                        idioma.codigo
-                    );
-                }
+                assert!(
+                    direita <= lugar.max.x + 1.0,
+                    "{}: {direita} > {lugar}",
+                    idioma.codigo
+                );
             }
-            assert!(
-                direita <= lugar.max.x + 1.0,
-                "{}: {direita} > {lugar}",
-                idioma.codigo
-            );
         }
         usar(0);
     }

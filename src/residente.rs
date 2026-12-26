@@ -6,7 +6,7 @@ use std::process::{Child, Command, Stdio};
 
 use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
-    hotkey::{Code, HotKey},
+    hotkey::{Code, HotKey, Modifiers},
 };
 use tray_icon::{
     Icon, TrayIconBuilder,
@@ -19,7 +19,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::idioma::{self, IDIOMAS, t};
-use crate::inicializacao;
+use crate::{espera, inicializacao, painel};
 
 /// Argumento do processo que fica em espera; só o residente usa.
 pub const ESPERAR: &str = "--esperar";
@@ -32,8 +32,14 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
     teclas
         .register(HotKey::new(None, Code::PrintScreen))
         .map_err(|_| t().erro_tecla)?;
+    let tecla_video = HotKey::new(Some(Modifiers::SHIFT), Code::PrintScreen);
+    if teclas.register(tecla_video).is_err() {
+        // O print funciona do mesmo jeito, e o vídeo continua no menu.
+        crate::erro(t().erro_tecla_video);
+    }
 
     let capturar = MenuItem::new(t().capturar, true, None);
+    let gravar = MenuItem::new(t().gravar_tela, true, None);
     let iniciar = CheckMenuItem::new(
         t().abrir_com_windows,
         true,
@@ -54,7 +60,7 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
         .with_tooltip("Sidecrop")
         .with_icon(icone()?)
         .with_menu(Box::new(Menu::with_items(&[
-            &capturar, &iniciar, &idiomas, &sair,
+            &capturar, &gravar, &iniciar, &idiomas, &sair,
         ])?))
         .build()?;
 
@@ -65,7 +71,11 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
         unsafe { DispatchMessageW(&msg) };
         while let Ok(e) = GlobalHotKeyEvent::receiver().try_recv() {
             if e.state == HotKeyState::Pressed {
-                abrir(&mut captura)?;
+                if e.id == tecla_video.id() {
+                    abrir_video(&mut captura)?;
+                } else {
+                    abrir(&mut captura, "")?;
+                }
             }
         }
         while let Ok(e) = MenuEvent::receiver().try_recv() {
@@ -86,6 +96,7 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
                     o.set_checked(j == i);
                 }
                 capturar.set_text(t().capturar);
+                gravar.set_text(t().gravar_tela);
                 iniciar.set_text(t().abrir_com_windows);
                 idiomas.set_text(t().idioma);
                 sair.set_text(t().sair);
@@ -93,7 +104,11 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
                 captura = preparar()?;
                 continue;
             }
-            abrir(&mut captura)?;
+            if e.id == *gravar.id() {
+                abrir_video(&mut captura)?;
+                continue;
+            }
+            abrir(&mut captura, "")?;
         }
     }
     Ok(())
@@ -122,15 +137,23 @@ fn preparar() -> std::io::Result<Child> {
         .spawn()
 }
 
+/// O mesmo atalho começa e termina uma gravação.
+fn abrir_video(captura: &mut Child) -> Result<(), Box<dyn Error>> {
+    if painel::parar() {
+        return Ok(());
+    }
+    abrir(captura, espera::VIDEO)
+}
+
 /// Pede uma captura; quem está em espera ignora o pedido se a anterior ainda está aberta.
-fn abrir(captura: &mut Child) -> Result<(), Box<dyn Error>> {
+fn abrir(captura: &mut Child, pedido: &str) -> Result<(), Box<dyn Error>> {
     if captura.try_wait()?.is_some() {
         *captura = preparar()?;
     }
     // SAFETY: só autoriza o outro processo a vir para a frente; se falhar, ele abre sem o teclado.
     unsafe { AllowSetForegroundWindow(captura.id()) };
     if let Some(entrada) = &mut captura.stdin {
-        entrada.write_all(b"\n")?;
+        writeln!(entrada, "{pedido}")?;
     }
     Ok(())
 }

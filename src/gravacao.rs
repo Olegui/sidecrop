@@ -43,6 +43,17 @@ pub fn gravar(ctx: &Context, marcas: &[Marca], origem: Vec2, escala: f32, imagem
             transform_after_tessellation: Default::default(),
         })
         .collect();
+    pintar(ctx, formas, origem, escala, imagem);
+}
+
+/// Pinta as formas por cima do que já há em `imagem`, inclusive se for transparente.
+pub fn pintar(
+    ctx: &Context,
+    formas: Vec<ClippedShape>,
+    origem: Vec2,
+    escala: f32,
+    imagem: &mut RgbaImage,
+) {
     let malhas = ctx.tessellate(formas, ctx.pixels_per_point());
     let fonte = ctx.fonts(|f| f.image());
     for malha in malhas {
@@ -111,7 +122,7 @@ fn triangulo(mut v: [Vertex; 3], fonte: &ColorImage, imagem: &mut RgbaImage) {
             let textura = amostra(fonte, uv);
             let alfa = cor[3] * textura[3];
             let Pixel(fundo) = imagem.get_pixel_mut(x, y);
-            for c in 0..3 {
+            for c in 0..4 {
                 let valor = cor[c] * textura[c] * 255.0 + f32::from(fundo[c]) * (1.0 - alfa);
                 fundo[c] = valor.round() as u8;
             }

@@ -9,10 +9,14 @@ mod idioma;
 #[cfg(windows)]
 mod inicializacao;
 mod marcas;
+#[cfg(windows)]
+mod painel;
 mod preferencias;
 #[cfg(windows)]
 mod residente;
 mod selecao;
+#[cfg(windows)]
+mod video;
 
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -21,24 +25,45 @@ use app::{App, Captura, Destino, janela};
 use idioma::t;
 use xcap::image::RgbaImage;
 
+#[cfg(windows)]
+pub const CAPTURAR: &str = "--capturar";
+#[cfg(windows)]
+pub const CAPTURAR_VIDEO: &str = "--capturar-video";
+/// Seguido da posição e do tamanho da área, em pixels.
+#[cfg(windows)]
+pub const GRAVAR: &str = "--gravar";
+
 fn main() {
     idioma::iniciar();
     // Fora do Windows quem associa a tecla é o próprio sistema (ver README).
     #[cfg(windows)]
     let resultado = match std::env::args().nth(1).as_deref() {
-        Some("--capturar") => executar(false),
-        Some(residente::ESPERAR) => executar(true),
+        Some(CAPTURAR) => executar(false, false),
+        Some(CAPTURAR_VIDEO) => executar(false, true),
+        Some(residente::ESPERAR) => executar(true, false),
+        Some(GRAVAR) => area_dos_argumentos().and_then(painel::executar),
         _ => residente::executar(),
     };
     #[cfg(not(windows))]
-    let resultado = executar(false);
+    let resultado = executar(false, false);
     if let Err(e) = resultado {
         erro(&e.to_string());
     }
 }
 
+#[cfg(windows)]
+fn area_dos_argumentos() -> Result<[i32; 4], Box<dyn Error>> {
+    let numeros: Vec<i32> = std::env::args()
+        .skip(2)
+        .map(|n| n.parse())
+        .collect::<Result<_, _>>()?;
+    numeros
+        .try_into()
+        .map_err(|_| "--gravar x y largura altura".into())
+}
+
 /// Com `esperar`, prepara tudo escondido e atende um pedido por linha da entrada padrão.
-fn executar(esperar: bool) -> Result<(), Box<dyn Error>> {
+fn executar(esperar: bool, video: bool) -> Result<(), Box<dyn Error>> {
     // Captura antes de abrir janelas, para que elas não apareçam no print.
     let capturas = capturar()?;
     let mut resultado = None;
@@ -48,7 +73,15 @@ fn executar(esperar: bool) -> Result<(), Box<dyn Error>> {
             viewport: janela(0),
             ..Default::default()
         },
-        Box::new(|cc| Ok(Box::new(App::new(cc, capturas, &mut resultado, esperar)?))),
+        Box::new(|cc| {
+            Ok(Box::new(App::new(
+                cc,
+                capturas,
+                &mut resultado,
+                esperar,
+                video,
+            )?))
+        }),
     )?;
     entregar(resultado)
 }
@@ -119,15 +152,11 @@ fn copiar(imagem: RgbaImage) -> Result<(), Box<dyn Error>> {
 }
 
 fn salvar(imagem: &RgbaImage) {
-    let segundos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
     // Se falhar, pergunta de novo em vez de perder o print.
     while let Some(caminho) = rfd::FileDialog::new()
         .set_title(t().salvar_titulo)
         .add_filter(t().imagem_png, &["png"])
-        .set_file_name(format!("print-{segundos}.png"))
+        .set_file_name(format!("print-{}.png", segundos()))
         .save_file()
     {
         match imagem.save(&caminho) {
@@ -135,6 +164,14 @@ fn salvar(imagem: &RgbaImage) {
             Err(e) => erro(&format!("{} {}\n{e}", t().erro_salvar, caminho.display())),
         }
     }
+}
+
+/// Para dar nome aos arquivos sem repetir.
+pub fn segundos() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 pub fn erro(mensagem: &str) {

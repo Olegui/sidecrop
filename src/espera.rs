@@ -21,8 +21,12 @@ use windows_sys::core::BOOL;
 
 use crate::app::{Captura, TITULO};
 
+/// Linha que pede a seleção de uma área para vídeo; qualquer outra pede um print.
+pub const VIDEO: &str = "video";
+
 pub struct Espera {
-    capturas: Receiver<Vec<Captura>>,
+    /// As imagens e se o pedido é para gravar um vídeo.
+    capturas: Receiver<(Vec<Captura>, bool)>,
     ocupado: Arc<AtomicBool>,
     thread: u32,
 }
@@ -42,7 +46,12 @@ impl Espera {
         };
         espera.esconder();
         std::thread::spawn(move || {
-            while matches!(stdin().read_line(&mut String::new()), Ok(n) if n > 0) {
+            loop {
+                let mut linha = String::new();
+                if !matches!(stdin().read_line(&mut linha), Ok(n) if n > 0) {
+                    break;
+                }
+                let video = linha.trim_end() == VIDEO;
                 if ocupado.swap(true, Ordering::AcqRel) {
                     continue;
                 }
@@ -55,7 +64,7 @@ impl Espera {
                     }
                 };
                 if !mesmos_lugares(&novas, &lugares) {
-                    recomecar_do_zero();
+                    recomecar_do_zero(video);
                 }
                 // O eframe atrasa em 100 ms os quadros de janelas ocultas; estas já estão visíveis
                 // para ele, e só para ele.
@@ -63,7 +72,7 @@ impl Espera {
                     // Com um menu aberto, por exemplo, o Windows nega o foco; o winit sabe forçar.
                     ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
                 }
-                if enviar.send(novas).is_err() {
+                if enviar.send((novas, video)).is_err() {
                     return;
                 }
                 ctx.request_repaint();
@@ -77,7 +86,7 @@ impl Espera {
         espera
     }
 
-    pub fn nova_captura(&self) -> Option<Vec<Captura>> {
+    pub fn nova_captura(&self) -> Option<(Vec<Captura>, bool)> {
         self.capturas.try_recv().ok()
     }
 
@@ -101,11 +110,16 @@ fn mesmos_lugares(capturas: &[Captura], lugares: &[[i64; 4]]) -> bool {
 
 /// Os monitores mudaram e estas janelas não servem mais: atende em outro processo e sai. O residente
 /// deixa um novo em espera no próximo pedido.
-fn recomecar_do_zero() -> ! {
+fn recomecar_do_zero(video: bool) -> ! {
     // SAFETY: só repassa a permissão de vir para a frente, dada pelo residente.
     unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    let modo = if video {
+        crate::CAPTURAR_VIDEO
+    } else {
+        crate::CAPTURAR
+    };
     let r = std::env::current_exe()
-        .and_then(|exe| Command::new(exe).arg("--capturar").spawn())
+        .and_then(|exe| Command::new(exe).arg(modo).spawn())
         .and_then(|mut p| p.wait());
     if let Err(e) = r {
         crate::erro(&e.to_string());
