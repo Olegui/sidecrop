@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Sidecrop</title>
+  <rect width="256" height="256" rx="58" fill="#1c1d20"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="30">
+    <path d="M80 42V214M42 80H214" stroke="#fff"/>
+    <path d="M42 176H164Q176 176 176 164V42" stroke="#1c1d20" stroke-width="48" stroke-linecap="butt"/>
+    <path d="M42 176H164Q176 176 176 164V42" stroke="#e5262b"/>
+  </g>
+</svg>

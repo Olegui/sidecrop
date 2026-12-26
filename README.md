@@ -1,7 +1,10 @@
+<img src="assets/logo.png" alt="" width="96">
+
 # Sidecrop
 
-Print de tela com marcações para Windows, macOS e Linux. Nenhuma ferramenta cobre a área
-selecionada: a barra fica sempre do lado de fora e, se não houver espaço, não aparece.
+Print de tela com marcações para Windows, macOS e Linux. As ferramentas não cobrem a área
+selecionada: a barra fica do lado de fora. Só quando não há espaço, como em tela cheia, ela fica por
+cima; aí dá para arrastá-la, e ela nunca sai na imagem.
 
 ## Uso
 
@@ -15,7 +18,8 @@ No Linux e no macOS, cada execução abre a seleção (veja "Atalho de teclado")
 
 | Ação | Como |
 |------|------|
-| Selecionar | arrastar |
+| Selecionar | arrastar, inclusive de um monitor para outro |
+| Selecionar o monitor inteiro | Ctrl+A; de novo, todos os monitores |
 | Ajustar | arrastar uma borda ou um canto |
 | Mover | arrastar o meio, ou setas (1 pixel) |
 | Redimensionar em 1 pixel | Shift + setas |
@@ -27,12 +31,15 @@ No Linux e no macOS, cada execução abre a seleção (veja "Atalho de teclado")
 
 | Ferramenta | Tecla | Detalhe |
 |------------|-------|---------|
-| Selecionar | V | mover, puxar os pontos, Delete apaga |
+| Selecionar | V | clicar no miolo de uma forma também a seleciona |
 | Retângulo | R | Shift faz um quadrado |
 | Elipse | E | Shift faz um círculo |
 | Linha | L | Shift trava em ângulos de 45° |
 | Seta | S | a ponta fica onde o mouse é solto |
-| Texto | T | clicar fora ou Esc conclui; clicar em um texto pronto o edita |
+| Texto | T | clicar fora ou Esc conclui; clique duplo edita de novo |
+
+Com qualquer ferramenta, clique em uma marcação para selecioná-la: arraste para mover, puxe os pontos
+para redimensionar (no texto, muda o tamanho da letra) e use Delete para apagar.
 
 Cores: 1 a 6. Espessura: G. Desfazer: Ctrl+Z. Refazer: Ctrl+Shift+Z ou Ctrl+Y.
 A cor e a espessura valem também para a marcação selecionada, e são lembradas no próximo print.
@@ -41,7 +48,9 @@ No macOS, use Cmd no lugar de Ctrl.
 
 ## Instalar no Windows
 
-Com o [Rust](https://rustup.rs) instalado, rode na pasta do projeto:
+Baixe o zip da última versão em Releases, extraia em uma pasta fixa e abra o `sidecrop.exe`.
+
+Para instalar a partir do código, com o [Rust](https://rustup.rs) instalado, rode na pasta do projeto:
 
     .\instalar.ps1
 
@@ -68,6 +77,12 @@ No Windows, `sidecrop --capturar` abre a seleção uma única vez, sem ficar na 
 
 ## Limites
 
-- A seleção não atravessa de um monitor para outro.
 - No Linux, o processo continua aberto após copiar até outro programa copiar algo.
+- No Windows, o processo que deixa o PrintScreen instantâneo ocupa cerca de 240 MB de memória em espera.
+- Depois de mudar os monitores (ligar, desligar, trocar a resolução), os dois prints seguintes demoram
+  cerca de 1 segundo.
 - macOS e Linux ainda não foram testados.
+
+## Créditos
+
+Ícones da barra: [MingCute](https://www.mingcute.com), licença Apache 2.0 (`assets/mingcute-LICENSE`).

@@ -2,6 +2,8 @@
 
 mod app;
 mod barra;
+#[cfg(windows)]
+mod espera;
 mod gravacao;
 #[cfg(windows)]
 mod inicializacao;
@@ -20,19 +22,20 @@ use xcap::image::RgbaImage;
 fn main() {
     // Fora do Windows quem associa a tecla é o próprio sistema (ver README).
     #[cfg(windows)]
-    let resultado = if std::env::args().any(|a| a == "--capturar") {
-        executar()
-    } else {
-        residente::executar()
+    let resultado = match std::env::args().nth(1).as_deref() {
+        Some("--capturar") => executar(false),
+        Some(residente::ESPERAR) => executar(true),
+        _ => residente::executar(),
     };
     #[cfg(not(windows))]
-    let resultado = executar();
+    let resultado = executar(false);
     if let Err(e) = resultado {
         erro(&e.to_string());
     }
 }
 
-fn executar() -> Result<(), Box<dyn Error>> {
+/// Com `esperar`, prepara tudo escondido e atende um pedido por linha da entrada padrão.
+fn executar(esperar: bool) -> Result<(), Box<dyn Error>> {
     // Captura antes de abrir janelas, para que elas não apareçam no print.
     let capturas = capturar()?;
     let mut resultado = None;
@@ -42,8 +45,12 @@ fn executar() -> Result<(), Box<dyn Error>> {
             viewport: janela(0),
             ..Default::default()
         },
-        Box::new(|cc| Ok(Box::new(App::new(cc, capturas, &mut resultado)?))),
+        Box::new(|cc| Ok(Box::new(App::new(cc, capturas, &mut resultado, esperar)?))),
     )?;
+    entregar(resultado)
+}
+
+pub fn entregar(resultado: Option<(Destino, RgbaImage)>) -> Result<(), Box<dyn Error>> {
     match resultado {
         Some((Destino::Copiar, imagem)) => copiar(imagem),
         Some((Destino::Salvar, imagem)) => {
@@ -54,19 +61,42 @@ fn executar() -> Result<(), Box<dyn Error>> {
     }
 }
 
-fn capturar() -> Result<Vec<Captura>, Box<dyn Error>> {
-    let mut capturas = Vec::new();
-    for m in xcap::Monitor::all()? {
-        capturas.push(Captura {
-            x: m.x()?,
-            y: m.y()?,
-            imagem: m.capture_image()?,
-        });
-    }
+pub fn capturar() -> Result<Vec<Captura>, Box<dyn Error>> {
+    let total = xcap::Monitor::all()?.len();
+    let capturas: Vec<_> = if cfg!(windows) {
+        // Ao mesmo tempo, para demorar o mesmo que um monitor só.
+        std::thread::scope(|s| {
+            let threads: Vec<_> = (0..total)
+                .map(|i| s.spawn(move || capturar_monitor(i)))
+                .collect();
+            threads
+                .into_iter()
+                .map(|t| t.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                .collect::<Result<_, _>>()
+        })?
+    } else {
+        (0..total).map(capturar_monitor).collect::<Result<_, _>>()?
+    };
     if capturas.is_empty() {
         return Err("Nenhum monitor encontrado.".into());
     }
     Ok(capturas)
+}
+
+/// Recebe o índice porque o monitor do xcap não passa de uma thread para outra.
+fn capturar_monitor(i: usize) -> Result<Captura, String> {
+    let capturar = || {
+        let todos = xcap::Monitor::all()?;
+        let m = todos
+            .get(i)
+            .ok_or_else(|| xcap::XCapError::new("Os monitores mudaram durante a captura."))?;
+        Ok(Captura {
+            x: m.x()?,
+            y: m.y()?,
+            imagem: m.capture_image()?,
+        })
+    };
+    capturar().map_err(|e: xcap::XCapError| e.to_string())
 }
 
 fn copiar(imagem: RgbaImage) -> Result<(), Box<dyn Error>> {
@@ -107,7 +137,7 @@ fn salvar(imagem: &RgbaImage) {
     }
 }
 
-fn erro(mensagem: &str) {
+pub fn erro(mensagem: &str) {
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("Sidecrop")

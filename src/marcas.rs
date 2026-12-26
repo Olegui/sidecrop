@@ -22,6 +22,10 @@ const LETRAS: [f32; 3] = [18.0, 26.0, 38.0];
 const PEGA: f32 = 7.0;
 /// Menor arraste que conta como desenho, e não como clique.
 const MINIMO: f32 = 3.0;
+/// Espaço entre o texto e o contorno de seleção.
+pub const FOLGA_TEXTO: f32 = 4.0;
+const LETRA_MIN: f32 = 8.0;
+const LETRA_MAX: f32 = 300.0;
 
 /// Índices em `CORES` e `TRACOS`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -46,6 +50,8 @@ pub struct Marca {
     /// No texto é o canto oposto, calculado por `medir`; nas setas é a ponta.
     pub b: Pos2,
     pub estilo: Estilo,
+    /// Tamanho da letra; só o texto usa.
+    pub letra: f32,
 }
 
 impl Marca {
@@ -55,6 +61,7 @@ impl Marca {
             a: p,
             b: p,
             estilo,
+            letra: LETRAS[estilo.traco],
         }
     }
 
@@ -67,7 +74,7 @@ impl Marca {
     }
 
     pub fn galley(&self, ctx: &Context, texto: &str) -> Arc<Galley> {
-        let fonte = FontId::proportional(LETRAS[self.estilo.traco]);
+        let fonte = FontId::proportional(self.letra);
         ctx.fonts_mut(|f| f.layout_no_wrap(texto.to_owned(), fonte, self.cor()))
     }
 
@@ -75,6 +82,14 @@ impl Marca {
         if let Forma::Texto(t) = &self.forma {
             self.b = self.a + self.galley(ctx, t).size();
         }
+    }
+
+    pub fn mudar_estilo(&mut self, estilo: Estilo, ctx: &Context) {
+        if estilo.traco != self.estilo.traco {
+            self.letra = LETRAS[estilo.traco];
+        }
+        self.estilo = estilo;
+        self.medir(ctx);
     }
 
     pub fn desenhar(&self, ctx: &Context) -> Vec<Shape> {
@@ -110,7 +125,7 @@ impl Marca {
             }
             Forma::Texto(t) => {
                 // A fonte do egui é fina demais para marcar um print; a segunda passada engrossa.
-                let grosso = vec2(LETRAS[self.estilo.traco] / 26.0, 0.0);
+                let grosso = vec2(self.letra / 26.0, 0.0);
                 [self.a, self.a + grosso]
                     .map(|p| Shape::galley(p, self.galley(ctx, t), self.cor()))
                     .to_vec()
@@ -146,9 +161,12 @@ impl Marca {
     pub fn pontos(&self) -> Vec<Pos2> {
         let (a, b) = (self.a, self.b);
         match self.forma {
-            Forma::Retangulo | Forma::Elipse => vec![a, b, pos2(a.x, b.y), pos2(b.x, a.y)],
+            Forma::Retangulo | Forma::Elipse => cantos(a, b),
             Forma::Linha | Forma::Seta => vec![a, b],
-            Forma::Texto(_) => vec![],
+            Forma::Texto(_) => {
+                let r = self.ret().expand(FOLGA_TEXTO);
+                cantos(r.min, r.max)
+            }
         }
     }
 
@@ -178,10 +196,44 @@ impl Marca {
         }
     }
 
+    /// O texto cresce pela letra, mantendo a proporção e o canto oposto no lugar.
+    pub fn redimensionar_texto(&mut self, ponto: usize, p: Pos2, ctx: &Context) {
+        let pontos = self.pontos();
+        let (canto, oposto) = (pontos[ponto], pontos[[1, 0, 3, 2][ponto]]);
+        let (antes, agora) = (canto - oposto, p - oposto);
+        // Projetar na diagonal evita saltos quando o mouse se move em um eixo só.
+        let fator = agora.dot(antes) / antes.length_sq();
+        let fixo = pos2(
+            if antes.x > 0.0 { self.a.x } else { self.b.x },
+            if antes.y > 0.0 { self.a.y } else { self.b.y },
+        );
+        // Inteiro para não encher o atlas de fontes com um tamanho por movimento.
+        self.letra = (self.letra * fator).round().clamp(LETRA_MIN, LETRA_MAX);
+        self.medir(ctx);
+        let tamanho = self.b - self.a;
+        self.a = pos2(
+            if antes.x > 0.0 {
+                fixo.x
+            } else {
+                fixo.x - tamanho.x
+            },
+            if antes.y > 0.0 {
+                fixo.y
+            } else {
+                fixo.y - tamanho.y
+            },
+        );
+        self.b = self.a + tamanho;
+    }
+
     pub fn mover(&mut self, delta: Vec2) {
         self.a += delta;
         self.b += delta;
     }
+}
+
+fn cantos(a: Pos2, b: Pos2) -> Vec<Pos2> {
+    vec![a, b, pos2(a.x, b.y), pos2(b.x, a.y)]
 }
 
 /// As marcações e o histórico delas.
@@ -220,6 +272,19 @@ impl Quadro {
             .iter()
             .rposition(|m| m.distancia(p) <= PEGA + TRACOS[m.estilo.traco] / 2.0)
     }
+
+    /// Como `em`, mas clicar no miolo de uma forma também vale; entre várias, a menor.
+    pub fn em_ou_dentro(&self, p: Pos2) -> Option<usize> {
+        self.em(p).or_else(|| {
+            let area = |n: &usize| self.marcas[*n].ret().area();
+            (0..self.marcas.len())
+                .filter(|&n| {
+                    let m = &self.marcas[n];
+                    matches!(m.forma, Forma::Retangulo | Forma::Elipse) && m.ret().contains(p)
+                })
+                .min_by(|a, b| area(a).total_cmp(&area(b)))
+        })
+    }
 }
 
 #[cfg(test)]
@@ -232,6 +297,7 @@ mod tests {
             a: a.into(),
             b: b.into(),
             estilo: Estilo::default(),
+            letra: LETRAS[0],
         }
     }
 
@@ -242,6 +308,54 @@ mod tests {
             .push(marca(Forma::Retangulo, [100.0, 100.0], [300.0, 300.0]));
         assert_eq!(q.em(pos2(102.0, 200.0)), Some(0));
         assert_eq!(q.em(pos2(200.0, 200.0)), None);
+    }
+
+    #[test]
+    fn miolo_pega_a_menor_forma_que_contem_o_ponto() {
+        let mut q = Quadro::default();
+        q.marcas
+            .push(marca(Forma::Elipse, [180.0, 180.0], [220.0, 220.0]));
+        q.marcas
+            .push(marca(Forma::Retangulo, [0.0, 0.0], [400.0, 400.0]));
+        assert_eq!(q.em_ou_dentro(pos2(200.0, 200.0)), Some(0));
+        assert_eq!(q.em_ou_dentro(pos2(500.0, 200.0)), None);
+    }
+
+    fn texto_puxado(ponto: usize, delta: Vec2) -> (Marca, Marca) {
+        let ctx = Context::default();
+        ctx.begin_pass(Default::default());
+        let mut m = marca(
+            Forma::Texto("Sidecrop".into()),
+            [100.0, 100.0],
+            [100.0, 100.0],
+        );
+        m.medir(&ctx);
+        let antes = m.clone();
+        let p = m.pontos()[ponto] + delta;
+        m.redimensionar_texto(ponto, p, &ctx);
+        ctx.end_pass().textures_delta.clear();
+        (antes, m)
+    }
+
+    #[test]
+    fn puxar_o_canto_do_texto_aumenta_a_letra_e_segura_o_oposto() {
+        let (antes, m) = texto_puxado(0, vec2(-80.0, -20.0));
+        assert!(m.letra > antes.letra);
+        assert!(m.b.distance(antes.b) < 0.01, "{:?} {:?}", m.b, antes.b);
+    }
+
+    #[test]
+    fn agarrar_o_canto_do_texto_sem_mexer_nao_muda_nada() {
+        for ponto in 0..4 {
+            let (antes, m) = texto_puxado(ponto, Vec2::ZERO);
+            assert_eq!(m.letra, antes.letra);
+            assert!(m.a.distance(antes.a) < 0.01);
+        }
+    }
+
+    #[test]
+    fn texto_nunca_fica_menor_que_o_minimo() {
+        assert_eq!(texto_puxado(1, vec2(-900.0, -900.0)).1.letra, LETRA_MIN);
     }
 
     #[test]

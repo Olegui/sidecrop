@@ -1,10 +1,11 @@
-//! Barra de ferramentas, sempre fora da seleção.
+//! Barra de ferramentas.
 
-use std::f32::consts::PI;
+use std::sync::Arc;
 
 use eframe::egui::{
-    Align, Align2, Button, Color32, FontId, Layout, Painter, Pos2, Rect, Response, Role, Sense,
-    Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Align2, Button, Color32, CursorIcon, FontData, FontDefinitions, FontFamily, FontId,
+    Layout, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::app::{Acao, Ferramenta};
@@ -20,13 +21,19 @@ pub struct Barra<'a> {
     pub ferramenta: Ferramenta,
     pub estilo: Estilo,
     pub cores_abertas: bool,
+    /// Está por cima da seleção, então dá para arrastá-la.
+    pub solta: bool,
     pub acao: &'a mut Option<Acao>,
 }
 
 impl Barra<'_> {
-    pub fn mostrar(mut self, ui: &mut Ui, lugar: Rect) {
+    /// Devolve quanto o usuário arrastou a barra.
+    pub fn mostrar(mut self, ui: &mut Ui, lugar: Rect) -> Vec2 {
         // Sem isto, clicar na barra começaria uma nova seleção por baixo dela.
-        ui.interact(lugar, ui.scope_id().with("barra"), Sense::DRAG);
+        let mut fundo = ui.interact(lugar, ui.scope_id().with("barra"), Sense::DRAG);
+        if self.solta {
+            fundo = fundo.on_hover_cursor(CursorIcon::Grab);
+        }
         ui.painter().rect_filled(lugar, 6.0, FUNDO);
         let conteudo = lugar.shrink2(vec2(12.0, 6.0));
         let layout = Layout::left_to_right(Align::Center);
@@ -34,7 +41,7 @@ impl Barra<'_> {
             ui.spacing_mut().item_spacing.x = 4.0;
             let (rotulo, _) = ui.allocate_exact_size(vec2(ROTULO, 30.0), Sense::hover());
             // As dicas ficam na própria barra: um balão poderia cobrir a seleção.
-            let mut dica = None;
+            let mut dica = (self.solta && fundo.hovered()).then(|| "Arraste para mover".to_owned());
             if self.cores_abertas {
                 self.cores(ui, &mut dica);
             } else {
@@ -83,11 +90,18 @@ impl Barra<'_> {
                 CLARO,
             );
         });
+        if self.solta {
+            fundo.drag_delta()
+        } else {
+            Vec2::ZERO
+        }
     }
 
     fn ferramentas(&mut self, ui: &mut Ui, dica: &mut Option<String>) {
-        for (f, nome, tecla, icone) in FERRAMENTAS {
-            let r = botao(ui, nome, self.ferramenta == f, icone);
+        for (f, nome, tecla, glifo) in FERRAMENTAS {
+            let r = botao(ui, nome, self.ferramenta == f, |p, r, c| {
+                icone(p, r, c, glifo)
+            });
             self.reagir(&r, Acao::Usar(f), || format!("{nome} ({tecla})"), dica);
         }
     }
@@ -117,7 +131,7 @@ impl Barra<'_> {
         });
         self.reagir(&r, Acao::Espessura, || "Espessura (G)".into(), dica);
 
-        let r = botao(ui, "Desfazer", false, icone_desfazer);
+        let r = botao(ui, "Desfazer", false, |p, r, c| icone(p, r, c, DESFAZER));
         let atalho = if cfg!(target_os = "macos") {
             "Cmd+Z"
         } else {
@@ -147,70 +161,31 @@ impl Barra<'_> {
     }
 }
 
-type Icone = fn(&Painter, Rect, Color32);
-
-const FERRAMENTAS: [(Ferramenta, &str, char, Icone); 6] = [
-    (Ferramenta::Selecionar, "Selecionar", 'V', |p, r, c| {
-        let em = |x: f32, y: f32| r.min + vec2(x, y) * r.size();
-        // Cabeça e cabo separados, porque o ponteiro não é convexo.
-        let ponta = em(0.18, 0.0);
-        for t in [
-            vec![ponta, em(0.9, 0.68), em(0.18, 0.98)],
-            vec![
-                em(0.36, 0.7),
-                em(0.54, 0.62),
-                em(0.74, 1.08),
-                em(0.56, 1.16),
-            ],
-        ] {
-            p.add(Shape::convex_polygon(t, c, Stroke::NONE));
-        }
-    }),
-    (Ferramenta::Retangulo, "Retângulo", 'R', |p, r, c| {
-        p.rect_stroke(
-            r.shrink2(vec2(0.0, 1.5)),
-            0.0,
-            Stroke::new(1.5, c),
-            StrokeKind::Inside,
-        );
-    }),
-    (Ferramenta::Elipse, "Elipse", 'E', |p, r, c| {
-        p.circle_stroke(r.center(), r.height() / 2.0 - 0.5, Stroke::new(1.5, c));
-    }),
-    (Ferramenta::Linha, "Linha", 'L', |p, r, c| {
-        p.line_segment([r.left_bottom(), r.right_top()], Stroke::new(1.5, c));
-    }),
-    (Ferramenta::Seta, "Seta", 'S', |p, r, c| {
-        let ponta = r.right_top();
-        p.line_segment([r.left_bottom(), ponta], Stroke::new(1.5, c));
-        p.line_segment([ponta, ponta - vec2(8.0, 0.0)], Stroke::new(1.5, c));
-        p.line_segment([ponta, ponta + vec2(0.0, 8.0)], Stroke::new(1.5, c));
-    }),
-    (Ferramenta::Texto, "Texto", 'T', |p, r, c| {
-        p.text(
-            r.center(),
-            Align2::CENTER_CENTER,
-            "T",
-            FontId::proportional(19.0),
-            c,
-        );
-    }),
+const FERRAMENTAS: [(Ferramenta, &str, char, char); 6] = [
+    (Ferramenta::Selecionar, "Selecionar", 'V', '\u{ec75}'), // cursor_line
+    (Ferramenta::Retangulo, "Retângulo", 'R', '\u{f23f}'),   // rectangle_line
+    (Ferramenta::Elipse, "Elipse", 'E', '\u{f2a7}'),         // round_line
+    (Ferramenta::Linha, "Linha", 'L', '\u{f013}'),           // line_line
+    (Ferramenta::Seta, "Seta", 'S', '\u{e99b}'),             // arrow_right_up_line
+    (Ferramenta::Texto, "Texto", 'T', '\u{f465}'),           // text_line
 ];
+const DESFAZER: char = '\u{e9d5}'; // back_2_line
+const FAMILIA: &str = "mingcute";
 
-fn icone_desfazer(p: &Painter, r: Rect, c: Color32) {
-    let (centro, raio) = (r.center() + vec2(1.0, 1.5), r.height() * 0.38);
-    let ponto = |g: f32| centro + Vec2::angled(g) * raio;
-    let arco: Vec<Pos2> = (0..=16)
-        .map(|i| ponto(-PI + i as f32 / 16.0 * 1.45 * PI))
-        .collect();
-    p.add(Shape::line(arco, Stroke::new(1.5, c)));
-    let ini = ponto(-PI);
-    let seta = vec![
-        ini + vec2(-4.0, -0.5),
-        ini + vec2(4.0, -0.5),
-        ini + vec2(0.0, 4.5),
-    ];
-    p.add(Shape::convex_polygon(seta, c, Stroke::NONE));
+/// As fontes do egui mais os ícones MingCute. O arquivo só tem os glifos usados aqui: para outro
+/// ícone, extraia-o da fonte original (pacote npm `mingcute_icon`).
+pub fn fontes() -> FontDefinitions {
+    let mut f = FontDefinitions::default();
+    let dados = FontData::from_static(include_bytes!("../assets/mingcute.ttf"));
+    f.font_data.insert(FAMILIA.to_owned(), Arc::new(dados));
+    f.families
+        .insert(FontFamily::Name(FAMILIA.into()), vec![FAMILIA.to_owned()]);
+    f
+}
+
+fn icone(p: &Painter, r: Rect, c: Color32, glifo: char) {
+    let fonte = FontId::new(20.0, FontFamily::Name(FAMILIA.into()));
+    p.text(r.center(), Align2::CENTER_CENTER, glifo, fonte, c);
 }
 
 fn amostra_de_cor(p: &Painter, r: Rect, cor: Color32) {
@@ -236,7 +211,7 @@ fn botao(
     ui: &mut Ui,
     nome: &str,
     ativo: bool,
-    icone: impl FnOnce(&Painter, Rect, Color32),
+    desenho: impl FnOnce(&Painter, Rect, Color32),
 ) -> Response {
     let (r, resposta) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
     let (fundo, cor) = if ativo {
@@ -251,7 +226,7 @@ fn botao(
         ui.painter()
             .rect_stroke(r, 4.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Inside);
     }
-    icone(ui.painter(), r.shrink(8.0), cor);
+    desenho(ui.painter(), r.shrink(8.0), cor);
     resposta.widget_info(|| WidgetInfo::selected(Role::Button, true, ativo, nome));
     resposta
 }

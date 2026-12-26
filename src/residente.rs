@@ -1,7 +1,8 @@
 //! Modo residente (só no Windows): ícone na bandeja e PrintScreen abrindo a seleção.
 
 use std::error::Error;
-use std::process::{Child, Command};
+use std::io::Write;
+use std::process::{Child, Command, Stdio};
 
 use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
@@ -11,11 +12,14 @@ use tray_icon::{
     Icon, TrayIconBuilder,
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem},
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, MSG};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, MSG, SM_CXSMICON,
+};
 
 use crate::inicializacao;
 
-const LADO: u32 = 32;
+/// Argumento do processo que fica em espera; só o residente usa.
+pub const ESPERAR: &str = "--esperar";
 
 pub fn executar() -> Result<(), Box<dyn Error>> {
     let teclas = GlobalHotKeyManager::new()?;
@@ -37,7 +41,7 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
         .with_menu(Box::new(Menu::with_items(&[&capturar, &iniciar, &sair])?))
         .build()?;
 
-    let mut captura = None;
+    let mut captura = preparar()?;
     let mut msg = MSG::default();
     // SAFETY: `msg` é válido durante todo o laço e só é usado nesta thread.
     while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
@@ -67,29 +71,30 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Cada captura é um processo próprio; ignora o pedido se a anterior ainda está aberta.
-fn abrir(captura: &mut Option<Child>) -> Result<(), Box<dyn Error>> {
-    if let Some(anterior) = captura
-        && anterior.try_wait()?.is_none()
-    {
-        return Ok(());
+/// Abre o processo que faz as capturas, já em espera (ver `espera`).
+fn preparar() -> std::io::Result<Child> {
+    Command::new(std::env::current_exe()?)
+        .arg(ESPERAR)
+        .stdin(Stdio::piped())
+        .spawn()
+}
+
+/// Pede uma captura; quem está em espera ignora o pedido se a anterior ainda está aberta.
+fn abrir(captura: &mut Child) -> Result<(), Box<dyn Error>> {
+    if captura.try_wait()?.is_some() {
+        *captura = preparar()?;
     }
-    *captura = Some(
-        Command::new(std::env::current_exe()?)
-            .arg("--capturar")
-            .spawn()?,
-    );
+    // SAFETY: só autoriza o outro processo a vir para a frente; se falhar, ele abre sem o teclado.
+    unsafe { AllowSetForegroundWindow(captura.id()) };
+    if let Some(entrada) = &mut captura.stdin {
+        entrada.write_all(b"\n")?;
+    }
     Ok(())
 }
 
-/// Quatro cantos de seleção em branco sobre fundo escuro, legível em barra clara ou escura.
+/// O logo embutido no executável pelo build.rs, no tamanho que a bandeja usa.
 fn icone() -> Result<Icon, tray_icon::BadIcon> {
-    let pixels = (0..LADO * LADO).flat_map(|i| {
-        let (x, y) = (i % LADO, i / LADO);
-        let (dx, dy) = (x.min(LADO - 1 - x), y.min(LADO - 1 - y));
-        let canto = (6..13).contains(&dx) && (6..13).contains(&dy) && (dx < 9 || dy < 9);
-        let tom = if canto { 255 } else { 32 };
-        [tom, tom, tom, 255]
-    });
-    Icon::from_rgba(pixels.collect(), LADO, LADO)
+    // SAFETY: só lê uma medida do sistema.
+    let lado = unsafe { GetSystemMetrics(SM_CXSMICON) } as u32;
+    Icon::from_resource(1, Some((lado, lado)))
 }

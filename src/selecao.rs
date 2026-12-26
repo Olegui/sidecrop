@@ -1,10 +1,12 @@
-//! Geometria da seleção, em pontos da tela.
+//! Geometria da seleção. Fora a barra, tudo usa as coordenadas da mesa: os monitores lado a lado.
 
 use eframe::egui::{CursorIcon, Pos2, Rect, Vec2, pos2, vec2};
 
 /// Distância da borda em que o mouse já a agarra.
 const PEGA: f32 = 8.0;
 const FOLGA_BARRA: f32 = 10.0;
+/// Distância em que a divisa entre dois monitores atrai a borda, para dar para pegar um monitor exato.
+const IMA: f32 = 8.0;
 
 /// O que o mouse segura em cada eixo: -1 = borda mínima, 1 = borda máxima, 0 = nenhuma.
 /// Com os dois eixos em 0, o arraste move a seleção inteira.
@@ -44,7 +46,8 @@ impl Arraste {
     }
 
     /// Durante o arraste o retângulo pode ficar invertido; normalize ao soltar.
-    pub fn aplicar(self, sel: Rect, p: Pos2, tela: Rect, px: f32) -> Rect {
+    pub fn aplicar(self, sel: Rect, p: Pos2, telas: &[Rect], px: f32) -> Rect {
+        let tela = uniao(telas);
         let alvo = p - self.folga;
         if self.x == 0 && self.y == 0 {
             return mover(sel, alvo - sel.min, tela);
@@ -52,6 +55,7 @@ impl Arraste {
         let mut r = sel;
         let x = ate_a_borda(p.x, alvo.x, tela.min.x, tela.max.x, px);
         let y = ate_a_borda(p.y, alvo.y, tela.min.y, tela.max.y, px);
+        let Pos2 { x, y } = na_divisa(pos2(x, y), telas);
         match self.x {
             -1 => r.min.x = x,
             1 => r.max.x = x,
@@ -98,6 +102,40 @@ fn ate_a_borda(mouse: f32, alvo: f32, min: f32, max: f32, px: f32) -> f32 {
     }
 }
 
+/// Monitores vizinhos se encostam, e para o `intersects` do egui isso já conta.
+pub fn sobrepoe(a: Rect, b: Rect) -> bool {
+    a.intersect(b).is_positive()
+}
+
+pub fn uniao(telas: &[Rect]) -> Rect {
+    telas.iter().fold(Rect::NOTHING, |a, b| a.union(*b))
+}
+
+/// Encosta o ponto na divisa entre monitores, se estiver perto dela.
+pub fn na_divisa(p: Pos2, telas: &[Rect]) -> Pos2 {
+    let fora = uniao(telas);
+    let puxar = |v: f32, min: f32, max: f32, bordas: &mut dyn Iterator<Item = f32>| {
+        bordas
+            .filter(|b| *b > min && *b < max && (b - v).abs() <= IMA)
+            .min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs()))
+            .unwrap_or(v)
+    };
+    pos2(
+        puxar(
+            p.x,
+            fora.min.x,
+            fora.max.x,
+            &mut telas.iter().flat_map(|t| [t.min.x, t.max.x]),
+        ),
+        puxar(
+            p.y,
+            fora.min.y,
+            fora.max.y,
+            &mut telas.iter().flat_map(|t| [t.min.y, t.max.y]),
+        ),
+    )
+}
+
 pub fn mover(sel: Rect, delta: Vec2, tela: Rect) -> Rect {
     let min = (sel.min + delta).min(tela.max - sel.size()).max(tela.min);
     Rect::from_min_size(min, sel.size())
@@ -111,8 +149,7 @@ pub fn redimensionar(sel: Rect, delta: Vec2, tela: Rect, px: f32) -> Rect {
     Rect::from_min_max(sel.min, max)
 }
 
-/// Lugar da barra sempre fora da seleção. `None` quando não sobra espaço: melhor
-/// ficar sem barra (os atalhos continuam valendo) do que cobrir o recorte.
+/// Lugar da barra fora da seleção, ou `None` se não sobrar espaço nesta tela.
 pub fn lugar_da_barra(sel: Rect, tela: Rect, barra: Vec2) -> Option<Rect> {
     let x = sel.min.x.min(tela.max.x - barra.x).max(tela.min.x);
     let y = sel.min.y.min(tela.max.y - barra.y).max(tela.min.y);
@@ -125,6 +162,16 @@ pub fn lugar_da_barra(sel: Rect, tela: Rect, barra: Vec2) -> Option<Rect> {
     .into_iter()
     .map(|min| Rect::from_min_size(min, barra))
     .find(|r| tela.contains_rect(*r))
+}
+
+/// Para quando não há espaço fora: na parte de baixo da seleção, deslocada pelo que o usuário arrastou.
+pub fn barra_dentro(sel: Rect, tela: Rect, barra: Vec2, desvio: Vec2) -> Rect {
+    let visivel = sel.intersect(tela);
+    let min = pos2(
+        visivel.center().x - barra.x / 2.0,
+        visivel.max.y - FOLGA_BARRA - barra.y,
+    );
+    mover(Rect::from_min_size(min.round(), barra), desvio, tela)
 }
 
 /// Seleção em pixels da imagem: `[x, y, largura, altura]`. `None` se for vazia.
@@ -183,9 +230,43 @@ mod tests {
     }
 
     #[test]
+    fn barra_dentro_fica_na_tela_mesmo_arrastada_para_longe() {
+        for desvio in [Vec2::ZERO, vec2(-5000.0, -5000.0), vec2(5000.0, 5000.0)] {
+            assert!(tela().contains_rect(barra_dentro(tela(), tela(), BARRA, desvio)));
+        }
+    }
+
+    fn duas_telas() -> [Rect; 2] {
+        [tela(), ret(-1920.0, 0.0, 0.0, 1080.0)]
+    }
+
+    #[test]
+    fn monitor_vizinho_que_so_encosta_nao_faz_parte_da_selecao() {
+        let [direita, esquerda] = duas_telas();
+        assert!(!sobrepoe(esquerda, direita));
+        assert!(sobrepoe(esquerda, ret(-1.0, 0.0, 500.0, 500.0)));
+    }
+
+    #[test]
+    fn selecao_atravessa_de_um_monitor_para_o_outro() {
+        let inicio = ret(500.0, 100.0, 500.0, 100.0);
+        let r = Arraste::nova_selecao().aplicar(inicio, pos2(-700.0, 900.0), &duas_telas(), 1.0);
+        assert_eq!(r, ret(500.0, 100.0, -700.0, 900.0));
+    }
+
+    #[test]
+    fn divisa_entre_monitores_atrai_mas_a_borda_externa_nao() {
+        let perto = |x| na_divisa(pos2(x, 500.0), &duas_telas()).x;
+        assert_eq!(
+            [perto(-6.0), perto(5.0), perto(20.0), perto(1915.0)],
+            [0.0, 0.0, 20.0, 1915.0]
+        );
+    }
+
+    #[test]
     fn arrastar_ate_o_ultimo_pixel_inclui_a_borda_da_tela() {
         let inicio = Rect::from_min_max(Pos2::ZERO, Pos2::ZERO);
-        let r = Arraste::nova_selecao().aplicar(inicio, pos2(1919.0, 1079.0), tela(), 1.0);
+        let r = Arraste::nova_selecao().aplicar(inicio, pos2(1919.0, 1079.0), &[tela()], 1.0);
         assert_eq!(em_pixels(r, tela(), [1920, 1080]), Some([0, 0, 1920, 1080]));
     }
 
@@ -194,7 +275,7 @@ mod tests {
         let sel = ret(100.0, 100.0, 500.0, 400.0);
         let p = pos2(505.0, 250.0);
         let a = Arraste::em(sel, p).unwrap();
-        assert_eq!(a.aplicar(sel, p, tela(), 1.0), sel);
+        assert_eq!(a.aplicar(sel, p, &[tela()], 1.0), sel);
     }
 
     #[test]
@@ -202,7 +283,7 @@ mod tests {
         let sel = ret(100.0, 100.0, 500.0, 400.0);
         let a = Arraste::em(sel, pos2(300.0, 250.0)).unwrap();
         assert_eq!(
-            a.aplicar(sel, pos2(0.0, 0.0), tela(), 1.0),
+            a.aplicar(sel, pos2(0.0, 0.0), &[tela()], 1.0),
             ret(0.0, 0.0, 400.0, 300.0)
         );
     }
