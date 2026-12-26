@@ -6,10 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
-use tray_icon::{
-    Icon, TrayIconBuilder,
-    menu::{Menu, MenuEvent, MenuItem},
-};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -18,7 +15,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::idioma::{self, t};
-use crate::{atualizacao, espera, opcoes, painel, preferencias, sinal};
+use crate::menu::{self, Item, Menu};
+use crate::{atualizacao, aviso, espera, opcoes, painel, preferencias, sinal};
 
 /// Argumento do processo que fica em espera; só o residente usa.
 pub const ESPERAR: &str = "--esperar";
@@ -39,27 +37,10 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
     }
     let teclas = GlobalHotKeyManager::new()?;
     let mut atalhos = preferencias::atalhos();
-    let capturar = MenuItem::new("", true, None);
-    let gravar = MenuItem::new("", true, None);
-    let opcoes = MenuItem::new("", true, None);
-    let sair = MenuItem::new("", true, None);
-    let escrever = |atalhos: [HotKey; 2]| {
-        let t = t();
-        let com = |nome, a| format!("{nome} ({})", opcoes::escrever(a));
-        capturar.set_text(com(t.capturar, atalhos[0]));
-        gravar.set_text(com(t.gravar_tela, atalhos[1]));
-        opcoes.set_text(t.opcoes);
-        sair.set_text(t.sair);
-    };
-    escrever(atalhos);
-    // Procura uma versão nova ou, se já há uma, atualiza.
-    let atualizar = MenuItem::new("", true, None);
-    escrever_atualizacao(&atualizar);
-    let menu = Menu::with_items(&[&capturar, &gravar, &atualizar, &opcoes, &sair])?;
+    let mut menu = Menu::novo();
     let _bandeja = TrayIconBuilder::new()
         .with_tooltip("Sidecrop")
         .with_icon(icone()?)
-        .with_menu(Box::new(menu))
         .build()?;
 
     let mut captura = preparar()?;
@@ -79,31 +60,39 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
                 abrir(&mut captura, "")?;
             }
         }
-        while let Ok(e) = MenuEvent::receiver().try_recv() {
-            if e.id == *sair.id() {
-                return Ok(());
-            } else if e.id == *opcoes.id() {
-                abrir_opcoes()?;
-            } else if e.id == *atualizar.id() {
-                if atualizacao::nova().is_some() {
-                    iniciar_atualizacao();
-                } else {
-                    procurar_atualizacao();
+        let mut abrir_menu = false;
+        while let Ok(e) = TrayIconEvent::receiver().try_recv() {
+            abrir_menu |= matches!(
+                e,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left | MouseButton::Right,
+                    button_state: MouseButtonState::Up,
+                    ..
                 }
-            } else if e.id == *gravar.id() {
-                abrir_video(&mut captura)?;
-            } else {
-                abrir(&mut captura, "")?;
+            );
+        }
+        if abrir_menu {
+            let (acoes, itens): (Vec<_>, Vec<_>) = itens(atalhos).into_iter().unzip();
+            match menu.mostrar(&itens).map(|i| acoes[i]) {
+                Some(Acao::Capturar) => abrir(&mut captura, "")?,
+                Some(Acao::Gravar) => abrir_video(&mut captura)?,
+                Some(Acao::Atualizar) if atualizacao::nova().is_some() => iniciar_atualizacao(),
+                Some(Acao::Atualizar) => procurar_atualizacao(),
+                Some(Acao::Opcoes) => abrir_opcoes()?,
+                Some(Acao::Sair) => return Ok(()),
+                None => {}
             }
+            // O que chegou com o menu aberto (um atalho, por exemplo) já saiu da fila do sistema.
+            acordador()();
         }
         if OPCOES_FECHARAM.swap(false, Ordering::AcqRel) {
             let antes = (idioma::atual(), atalhos);
             idioma::iniciar();
             atalhos = preferencias::atalhos();
-            escrever(atalhos);
             if idioma::atual() != antes.0 {
                 // O processo em espera nasce com um idioma só; o antigo sai sozinho, sem perder um print aberto.
                 captura = preparar()?;
+                menu = Menu::novo();
             }
             if atalhos != antes.1 {
                 for a in antes.1 {
@@ -116,7 +105,6 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
         if PEDIU_ATUALIZACAO.swap(false, Ordering::AcqRel) {
             iniciar_atualizacao();
         }
-        escrever_atualizacao(&atualizar);
     }
     Ok(())
 }
@@ -124,13 +112,30 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
 /// Sem um dos atalhos o resto funciona, e o menu da bandeja continua servindo.
 fn registrar(teclas: &GlobalHotKeyManager, atalhos: [HotKey; 2]) {
     let recusados = atalhos.map(|a| teclas.register(a).is_err().then_some(a));
-    for a in recusados.into_iter().flatten() {
-        crate::erro(&t().erro_tecla.replace("{}", &opcoes::escrever(a)));
+    let textos: Vec<_> = recusados
+        .into_iter()
+        .flatten()
+        .map(|a| t().erro_tecla.replace("{}", &opcoes::escrever(a)))
+        .collect();
+    if !textos.is_empty() {
+        // Em outra thread, para o outro atalho e o menu funcionarem com o aviso aberto.
+        std::thread::spawn(move || crate::erro(&textos.join("\n")));
     }
 }
 
-fn escrever_atualizacao(item: &MenuItem) {
+#[derive(Clone, Copy)]
+enum Acao {
+    Capturar,
+    Gravar,
+    Atualizar,
+    Opcoes,
+    Sair,
+}
+
+/// O menu da bandeja, como está agora.
+fn itens(atalhos: [HotKey; 2]) -> [(Acao, Item); 5] {
     let t = t();
+    let nova = atualizacao::nova();
     let ocupado = if ATUALIZANDO.load(Ordering::Acquire) {
         Some(t.atualizando)
     } else if PROCURANDO.load(Ordering::Acquire) {
@@ -138,12 +143,47 @@ fn escrever_atualizacao(item: &MenuItem) {
     } else {
         None
     };
-    item.set_enabled(ocupado.is_none());
-    item.set_text(match (ocupado, atualizacao::nova()) {
+    let atualizar = match (ocupado, nova) {
         (Some(texto), _) => texto.to_owned(),
         (None, Some(v)) => t.atualizar_para.replace("{}", &v.to_string()),
         (None, None) => t.procurar_atualizacoes.to_owned(),
-    });
+    };
+    let item = |icone, nome: &str| Item {
+        icone,
+        nome: nome.to_owned(),
+        ..Default::default()
+    };
+    let com_atalho = |icone, nome, a| Item {
+        atalho: opcoes::escrever(a),
+        ..item(icone, nome)
+    };
+    [
+        (
+            Acao::Capturar,
+            com_atalho(opcoes::ICONE_CAPTURAR, t.capturar, atalhos[0]),
+        ),
+        (
+            Acao::Gravar,
+            com_atalho(opcoes::ICONE_GRAVAR, t.gravar_tela, atalhos[1]),
+        ),
+        (
+            Acao::Atualizar,
+            Item {
+                desligado: ocupado.is_some(),
+                destaque: nova.is_some(),
+                separado: true,
+                ..item(opcoes::ICONE_ATUALIZAR, &atualizar)
+            },
+        ),
+        (Acao::Opcoes, item(menu::ICONE_OPCOES, t.opcoes)),
+        (
+            Acao::Sair,
+            Item {
+                separado: true,
+                ..item(menu::ICONE_SAIR, t.sair)
+            },
+        ),
+    ]
 }
 
 /// Pedida no menu, vale mesmo com a procura automática desligada e sempre responde.
@@ -158,26 +198,17 @@ fn procurar_atualizacao() {
         PROCURANDO.store(false, Ordering::Release);
         acordar();
         let t = t();
-        let mensagem = |nivel, texto: &str| {
-            rfd::MessageDialog::new()
-                .set_level(nivel)
-                .set_title("Sidecrop")
-                .set_description(texto)
-        };
         match achada {
             Ok(Some(v)) => {
                 let texto = t.pergunta_atualizar.replace("{}", &v.to_string());
-                let resposta = mensagem(rfd::MessageLevel::Info, &texto)
-                    .set_buttons(rfd::MessageButtons::YesNo)
-                    .show();
-                if resposta == rfd::MessageDialogResult::Yes {
+                if aviso::mostrar(aviso::Tipo::Atualizar, &texto) {
                     PEDIU_ATUALIZACAO.store(true, Ordering::Release);
                     acordar();
                 }
             }
             Ok(None) => {
                 let texto = t.ja_atualizado.replace("{}", env!("CARGO_PKG_VERSION"));
-                mensagem(rfd::MessageLevel::Info, &texto).show();
+                aviso::mostrar(aviso::Tipo::Informacao, &texto);
             }
             Err(e) => crate::erro(&format!("{}\n{e}", t.erro_procurar)),
         }
@@ -209,8 +240,8 @@ fn iniciar_atualizacao() {
     });
 }
 
-/// Para outra thread acordar o laço de mensagens. Se um menu aberto engolir o aviso, o próximo evento da
-/// bandeja faz o mesmo.
+/// Para outra thread acordar o laço de mensagens. Se o menu aberto engolir o aviso, o laço acorda
+/// quando ele fecha.
 fn acordador() -> impl Fn() + Send + 'static {
     // SAFETY: só lê o número desta thread, que é a principal e vive tanto quanto o processo.
     let thread = unsafe { GetCurrentThreadId() };

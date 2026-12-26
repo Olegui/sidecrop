@@ -57,6 +57,10 @@ pub struct Textos {
     /// Com `{}` no lugar da versão.
     pub ja_atualizado: &'static str,
     pub erro_procurar: &'static str,
+    pub fechar: &'static str,
+    pub minimizar: &'static str,
+    pub atualizar: &'static str,
+    pub agora_nao: &'static str,
     pub atualizando: &'static str,
     pub erro_atualizar: &'static str,
     pub criado_por: &'static str,
@@ -119,6 +123,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "Version {} is available. Update now?",
         ja_atualizado: "Sidecrop {} is already the latest version.",
         erro_procurar: "Could not check for updates.",
+        fechar: "Close",
+        minimizar: "Minimize",
+        atualizar: "Update",
+        agora_nao: "Not now",
         atualizando: "Updating…",
         erro_atualizar: "Could not update Sidecrop.",
         criado_por: "Created by",
@@ -182,6 +190,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "A versão {} está disponível. Atualizar agora?",
         ja_atualizado: "O Sidecrop {} já é a versão mais recente.",
         erro_procurar: "Não foi possível procurar atualizações.",
+        fechar: "Fechar",
+        minimizar: "Minimizar",
+        atualizar: "Atualizar",
+        agora_nao: "Agora não",
         atualizando: "Atualizando…",
         erro_atualizar: "Não foi possível atualizar o Sidecrop.",
         criado_por: "Criado por",
@@ -245,6 +257,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "La versión {} está disponible. ¿Actualizar ahora?",
         ja_atualizado: "Sidecrop {} ya es la versión más reciente.",
         erro_procurar: "No se pudieron buscar actualizaciones.",
+        fechar: "Cerrar",
+        minimizar: "Minimizar",
+        atualizar: "Actualizar",
+        agora_nao: "Ahora no",
         atualizando: "Actualizando…",
         erro_atualizar: "No se pudo actualizar Sidecrop.",
         criado_por: "Creado por",
@@ -308,6 +324,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "La version {} est disponible. Mettre à jour maintenant ?",
         ja_atualizado: "Sidecrop {} est déjà la version la plus récente.",
         erro_procurar: "Impossible de rechercher les mises à jour.",
+        fechar: "Fermer",
+        minimizar: "Réduire",
+        atualizar: "Mettre à jour",
+        agora_nao: "Plus tard",
         atualizando: "Mise à jour…",
         erro_atualizar: "Impossible de mettre à jour Sidecrop.",
         criado_por: "Créé par",
@@ -364,6 +384,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "Version {} ist verfügbar. Jetzt aktualisieren?",
         ja_atualizado: "Sidecrop {} ist bereits die neueste Version.",
         erro_procurar: "Die Suche nach Updates ist fehlgeschlagen.",
+        fechar: "Schließen",
+        minimizar: "Minimieren",
+        atualizar: "Aktualisieren",
+        agora_nao: "Nicht jetzt",
         atualizando: "Wird aktualisiert …",
         erro_atualizar: "Sidecrop konnte nicht aktualisiert werden.",
         criado_por: "Erstellt von",
@@ -427,6 +451,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "La versione {} è disponibile. Aggiornare ora?",
         ja_atualizado: "Sidecrop {} è già la versione più recente.",
         erro_procurar: "Impossibile cercare aggiornamenti.",
+        fechar: "Chiudi",
+        minimizar: "Riduci a icona",
+        atualizar: "Aggiorna",
+        agora_nao: "Non ora",
         atualizando: "Aggiornamento…",
         erro_atualizar: "Impossibile aggiornare Sidecrop.",
         criado_por: "Creato da",
@@ -490,6 +518,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "Доступна версия {}. Обновить сейчас?",
         ja_atualizado: "Sidecrop {} — уже последняя версия.",
         erro_procurar: "Не удалось проверить обновления.",
+        fechar: "Закрыть",
+        minimizar: "Свернуть",
+        atualizar: "Обновить",
+        agora_nao: "Не сейчас",
         atualizando: "Обновление…",
         erro_atualizar: "Не удалось обновить Sidecrop.",
         criado_por: "Автор:",
@@ -550,6 +582,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "版本 {} 可用。现在更新吗？",
         ja_atualizado: "Sidecrop {} 已是最新版本。",
         erro_procurar: "无法检查更新。",
+        fechar: "关闭",
+        minimizar: "最小化",
+        atualizar: "更新",
+        agora_nao: "以后再说",
         atualizando: "正在更新…",
         erro_atualizar: "无法更新 Sidecrop。",
         criado_por: "制作：",
@@ -611,6 +647,10 @@ pub static IDIOMAS: [Textos; 9] = [
         pergunta_atualizar: "バージョン {} を利用できます。今すぐ更新しますか？",
         ja_atualizado: "Sidecrop {} は最新バージョンです。",
         erro_procurar: "更新を確認できませんでした。",
+        fechar: "閉じる",
+        minimizar: "最小化",
+        atualizar: "更新",
+        agora_nao: "後で",
         atualizando: "更新中…",
         erro_atualizar: "Sidecrop を更新できませんでした。",
         criado_por: "制作：",
@@ -649,6 +689,13 @@ pub fn iniciar() {
 
 pub fn usar(i: usize) {
     ATUAL.store(i, Ordering::Relaxed);
+}
+
+/// O idioma é um só no processo: os testes que o trocam se revezam.
+#[cfg(test)]
+pub fn travar() -> std::sync::MutexGuard<'static, ()> {
+    static TRAVA: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TRAVA.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Troca o idioma e o guarda para as próximas vezes.

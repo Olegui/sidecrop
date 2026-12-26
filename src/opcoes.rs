@@ -5,9 +5,9 @@ use std::process::Command;
 use std::ptr::null;
 
 use eframe::egui::{
-    self, Align, Align2, CentralPanel, Color32, ComboBox, CornerRadius, Event, Frame, Key, Layout,
-    Margin, Painter, Panel, Rect, RichText, Role, Sense, Stroke, StrokeKind, Theme, Ui, UiBuilder,
-    Vec2, ViewportBuilder, ViewportCommand, WidgetInfo, pos2, vec2,
+    self, Align, Align2, CentralPanel, Color32, ComboBox, Event, Frame, Key, Layout, Margin,
+    Painter, Panel, Rect, RichText, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
+    ViewportCommand, WidgetInfo, pos2, vec2,
 };
 use global_hotkey::{
     GlobalHotKeyManager,
@@ -26,28 +26,28 @@ use crate::atualizacao::Versao;
 use crate::barra::{self, NEUTRO, PRINCIPAL, botao_de_texto};
 use crate::idioma::{self, IDIOMAS, t};
 use crate::inicializacao;
+use crate::moldura;
 use crate::preferencias::{self, ATUALIZAR, SOM};
 use crate::sinal::Sinal;
 
 /// Existe enquanto um atalho está sendo escolhido, para o residente não obedecer às teclas.
 pub const ESCOLHENDO: PCWSTR = w!("Sidecrop.escolhendo");
 const SITE: &str = "https://assantech.com.br";
-const TAMANHO: Vec2 = vec2(480.0, 536.0);
+const TAMANHO: Vec2 = vec2(480.0, 564.0);
 /// O que o aviso de versão nova acrescenta à altura.
 const AVISO: f32 = 44.0;
 const LINHA: f32 = 44.0;
-const CARTAO: Color32 = Color32::from_gray(36);
-const MARCA: Color32 = Color32::from_rgb(0xe5, 0x26, 0x2b);
-const ICONE_CAPTURAR: char = '\u{f2f9}'; // screenshot_line
-const ICONE_GRAVAR: char = '\u{f567}'; // video_line
+const CARTAO: Color32 = barra::cinza(36);
+pub const ICONE_CAPTURAR: char = '\u{f2f9}'; // screenshot_line
+pub const ICONE_GRAVAR: char = '\u{f567}'; // video_line
 const ICONE_SOM: char = '\u{f581}'; // volume_line
 const ICONE_WINDOWS: char = '\u{f5d1}'; // windows_line
-const ICONE_ATUALIZAR: char = '\u{f24d}'; // refresh_2_line
+pub const ICONE_ATUALIZAR: char = '\u{f24d}'; // refresh_2_line
 const ICONE_IDIOMA: char = '\u{f4c1}'; // translate_2_line
 const ICONE_ABRIR: char = '\u{ece9}'; // down_line
 const ICONE_EDITAR: char = '\u{ed33}'; // edit_2_line
 const ICONE_SITE: char = '\u{ed73}'; // external_link_line
-const APAGADO: Color32 = Color32::from_gray(160);
+const APAGADO: Color32 = barra::cinza(160);
 const ERRO: Color32 = Color32::from_rgb(255, 140, 130);
 
 /// Com este código de saída, a janela pede ao residente que atualize o programa.
@@ -56,21 +56,16 @@ pub const PEDIU_ATUALIZACAO: i32 = 10;
 pub fn executar() -> Result<(), Box<dyn Error>> {
     let nova = std::env::args().nth(2).and_then(|v| Versao::ler(&v));
     let mut atualizar = false;
-    let icone = eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo.png"))?;
     eframe::run_native(
         "Sidecrop.opcoes",
         eframe::NativeOptions {
-            viewport: ViewportBuilder::default()
-                .with_title(titulo())
-                .with_icon(icone)
-                .with_inner_size(tamanho(nova))
-                .with_resizable(false)
-                .with_maximize_button(false),
+            viewport: moldura::janela(titulo(), tamanho(nova))?,
             centered: true,
             ..Default::default()
         },
         Box::new(|cc| {
-            preparar(&cc.egui_ctx);
+            moldura::preparar(&cc.egui_ctx);
+            moldura::arredondar(cc);
             Ok(Box::new(Opcoes::nova(nova, &mut atualizar)))
         }),
     )?;
@@ -122,42 +117,6 @@ fn teclas(a: HotKey) -> Vec<String> {
 
 fn titulo() -> String {
     format!("Sidecrop - {}", t().opcoes)
-}
-
-/// Fontes e cores, as mesmas da barra.
-fn preparar(ctx: &egui::Context) {
-    // Os nomes dos idiomas aparecem na escrita de cada um.
-    ctx.set_fonts(barra::fontes_de(std::iter::once(t()).chain(&IDIOMAS)));
-    ctx.set_theme(Theme::Dark);
-    ctx.all_styles_mut(|s| {
-        s.override_font_id = Some(barra::letra());
-        s.spacing.item_spacing = vec2(8.0, 8.0);
-        s.spacing.interact_size.y = barra::BOTAO;
-        s.spacing.icon_width = 16.0;
-        s.spacing.button_padding.x = barra::FOLGA;
-        let v = &mut s.visuals;
-        v.panel_fill = barra::FUNDO;
-        v.window_fill = barra::FUNDO;
-        v.window_stroke = Stroke::new(1.0, barra::BORDA);
-        v.hyperlink_color = Color32::WHITE;
-        v.selection.bg_fill = Color32::from_gray(80);
-        v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-        let w = &mut v.widgets;
-        for (e, fundo) in [
-            (&mut w.noninteractive, 28),
-            (&mut w.inactive, 44),
-            (&mut w.hovered, 58),
-            (&mut w.active, 44),
-            (&mut w.open, 58),
-        ] {
-            e.bg_fill = Color32::from_gray(fundo);
-            e.weak_bg_fill = e.bg_fill;
-            e.bg_stroke = Stroke::new(1.0, barra::BORDA);
-            e.fg_stroke = Stroke::new(1.5, barra::CLARO);
-            e.corner_radius = CornerRadius::same(6);
-            e.expansion = 0.0;
-        }
-    });
 }
 
 #[derive(Clone, PartialEq)]
@@ -215,12 +174,18 @@ impl<'a> Opcoes<'a> {
     fn mostrar(&mut self, ui: &mut Ui) {
         let t = t();
         let margem = Frame::new().fill(barra::FUNDO).inner_margin(20.0);
+        if moldura::topo(ui, true) {
+            self.cancelar(ui);
+        }
         Panel::top("titulo")
-            .frame(margem.inner_margin(vec2(20.0, 12.0)))
+            .frame(margem.inner_margin(Margin {
+                left: 20,
+                right: 20,
+                top: 4,
+                bottom: 12,
+            }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::hover());
-                    logo(ui.painter(), r);
                     ui.label(RichText::new(t.opcoes).size(18.0).color(Color32::WHITE));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if botao_de_texto(ui, t.salvar, PRINCIPAL).clicked() {
@@ -460,25 +425,9 @@ impl eframe::App for Opcoes<'_> {
     }
 }
 
-/// O logo, sem o fundo.
-fn logo(p: &Painter, r: Rect) {
-    // Coordenadas de assets/logo.svg, da ponta de um traço à outra.
-    let traco = |a: [f32; 4], canto: f32, cor| {
-        let [x0, y0, x1, y1] = a.map(|v| (v - 27.0) / 202.0 * r.width());
-        let r = Rect::from_min_max(r.min + vec2(x0, y0), r.min + vec2(x1, y1));
-        p.rect_filled(r, canto / 202.0 * r.width().max(r.height()), cor);
-    };
-    traco([65.0, 27.0, 95.0, 229.0], 15.0, Color32::WHITE);
-    traco([27.0, 65.0, 229.0, 95.0], 15.0, Color32::WHITE);
-    traco([42.0, 152.0, 200.0, 200.0], 0.0, barra::FUNDO);
-    traco([152.0, 42.0, 200.0, 200.0], 0.0, barra::FUNDO);
-    traco([27.0, 161.0, 191.0, 191.0], 15.0, MARCA);
-    traco([161.0, 27.0, 191.0, 191.0], 15.0, MARCA);
-}
-
 /// As quinas de um recorte: aqui, o atalho que está sendo escolhido.
 fn marcas_de_corte(p: &Painter, r: Rect) {
-    let traco = Stroke::new(2.0, MARCA);
+    let traco = Stroke::new(2.0, barra::MARCA);
     for (canto, x, y) in [
         (r.left_top(), 8.0, 8.0),
         (r.right_top(), -8.0, 8.0),
@@ -496,7 +445,7 @@ fn cartao(ui: &mut Ui, nome: &str, linhas: impl FnOnce(&mut Ui)) {
     ui.label(RichText::new(nome).color(APAGADO));
     Frame::new()
         .fill(CARTAO)
-        .stroke(Stroke::new(1.0, Color32::from_gray(50)))
+        .stroke(Stroke::new(1.0, barra::cinza(50)))
         .corner_radius(10)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -508,7 +457,7 @@ fn cartao(ui: &mut Ui, nome: &str, linhas: impl FnOnce(&mut Ui)) {
 fn faixa(ui: &mut Ui, sentido: Sense) -> egui::Response {
     let (r, resposta) = ui.allocate_exact_size(vec2(ui.available_width(), LINHA), sentido);
     if r.min.y > ui.max_rect().min.y {
-        let traco = Stroke::new(1.0, Color32::from_gray(50));
+        let traco = Stroke::new(1.0, barra::cinza(50));
         ui.painter().hline(r.min.x + 46.0..=r.max.x, r.min.y, traco);
     }
     resposta
@@ -519,7 +468,7 @@ fn icone_da_linha(ui: &Ui, linha: Rect, icone: char) {
         linha.left_center() + vec2(24.0, 0.0),
         Vec2::splat(barra::ICONE),
     );
-    let cor = Color32::from_gray(205);
+    let cor = barra::cinza(205);
     barra::icone(ui.painter(), r, cor, icone, barra::ICONE);
 }
 
@@ -547,7 +496,7 @@ fn chave(ui: &mut Ui, icone: char, nome: &str, ligada: &mut bool) {
     let r = resposta.rect;
     if resposta.hovered() || resposta.has_focus() {
         ui.painter()
-            .rect_filled(r.shrink(4.0), 7.0, Color32::from_gray(44));
+            .rect_filled(r.shrink(4.0), 7.0, barra::cinza(44));
     }
     if resposta.has_focus() {
         let traco = Stroke::new(1.5, Color32::WHITE);
@@ -564,8 +513,8 @@ fn chave(ui: &mut Ui, icone: char, nome: &str, ligada: &mut bool) {
     );
     let quanto = ui.ctx().animate_bool(resposta.id, *ligada);
     let trilho = Rect::from_center_size(r.right_center() - vec2(32.0, 0.0), vec2(36.0, 20.0));
-    let fundo = Color32::from_gray(66).lerp_to_gamma(barra::CLARO, quanto);
-    let bola = Color32::from_gray(190).lerp_to_gamma(barra::FUNDO, quanto);
+    let fundo = barra::cinza(66).lerp_to_gamma(barra::MARCA, quanto);
+    let bola = barra::cinza(190).lerp_to_gamma(Color32::WHITE, quanto);
     ui.painter().rect_filled(trilho, 10.0, fundo);
     let x = trilho.min.x + 10.0 + 16.0 * quanto;
     ui.painter()
@@ -586,7 +535,7 @@ fn teclado(ui: &mut Ui, teclas: Vec<String>) -> egui::Response {
     let (r, resposta) =
         ui.allocate_exact_size(vec2(total + LAPIS + 10.0, barra::BOTAO), Sense::click());
     if resposta.hovered() || resposta.has_focus() {
-        ui.painter().rect_filled(r, 7.0, Color32::from_gray(50));
+        ui.painter().rect_filled(r, 7.0, barra::cinza(50));
     }
     if resposta.has_focus() {
         let traco = Stroke::new(1.5, Color32::WHITE);
@@ -597,8 +546,8 @@ fn teclado(ui: &mut Ui, teclas: Vec<String>) -> egui::Response {
         let tecla = Rect::from_min_size(pos2(x, r.min.y + 4.0), vec2(largura(i), 23.0));
         // A borda de baixo, mais grossa, dá a altura da tecla.
         ui.painter()
-            .rect_filled(tecla.translate(vec2(0.0, 2.0)), 5.0, Color32::from_gray(88));
-        ui.painter().rect_filled(tecla, 5.0, Color32::from_gray(62));
+            .rect_filled(tecla.translate(vec2(0.0, 2.0)), 5.0, barra::cinza(88));
+        ui.painter().rect_filled(tecla, 5.0, barra::cinza(62));
         let canto = tecla.center() - texto.size() / 2.0;
         ui.painter().galley(canto, texto.clone(), barra::CLARO);
         x += largura(i) + VAO;
@@ -690,13 +639,14 @@ mod tests {
 
     #[test]
     fn em_todo_idioma_a_janela_cabe_nos_textos_e_a_fonte_tem_as_letras() {
+        let _trava = idioma::travar();
         for (n, l) in IDIOMAS.iter().enumerate() {
             idioma::usar(n);
             if l.precisa_de_fonte() && l.fonte().is_none() {
                 continue;
             }
             let ctx = egui::Context::default();
-            preparar(&ctx);
+            moldura::preparar(&ctx);
             let mut atualizar = false;
             let mut o = Opcoes::nova(Versao::ler("10.20.30"), &mut atualizar);
             o.valores.idioma = n;

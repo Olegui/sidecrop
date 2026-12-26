@@ -20,21 +20,33 @@ pub const BOTAO: f32 = 32.0;
 pub const FOLGA: f32 = 12.0;
 const DIVISORIA: f32 = 13.0;
 const CANTO: f32 = 6.0;
-pub const FUNDO: Color32 = Color32::from_gray(28);
+pub const FUNDO: Color32 = Color32::from_rgb(0x18, 0x01, 0x06);
+
+/// Um cinza puxado para o tom do fundo: 28 é o próprio `FUNDO`, e 255, branco.
+pub const fn cinza(claridade: u8) -> Color32 {
+    const fn canal(fundo: u8, claridade: u8) -> u8 {
+        let sobe = claridade.saturating_sub(28) as u32;
+        (fundo as u32 + (255 - fundo as u32) * sobe / 227) as u8
+    }
+    Color32::from_rgb(
+        canal(FUNDO.r(), claridade),
+        canal(FUNDO.g(), claridade),
+        canal(FUNDO.b(), claridade),
+    )
+}
+
 /// Separa a barra de um print escuro.
-pub const BORDA: Color32 = Color32::from_gray(70);
-pub const CLARO: Color32 = Color32::from_gray(235);
+pub const BORDA: Color32 = cinza(70);
+/// A cor do logo.
+pub const MARCA: Color32 = Color32::from_rgb(0xf2, 0x01, 0x50);
+pub const CLARO: Color32 = cinza(235);
 
 /// Fundo, fundo com o mouse em cima e desenho de um botão.
 pub type Tom = [Color32; 3];
-pub const NEUTRO: Tom = [FUNDO, Color32::from_gray(52), Color32::from_gray(205)];
-const ATIVO: Tom = [
-    Color32::from_gray(80),
-    Color32::from_gray(88),
-    Color32::WHITE,
-];
+pub const NEUTRO: Tom = [FUNDO, cinza(52), cinza(205)];
+const ATIVO: Tom = [cinza(80), cinza(88), Color32::WHITE];
 /// Só na ação principal de cada barra.
-pub const PRINCIPAL: Tom = [CLARO, Color32::WHITE, FUNDO];
+pub const PRINCIPAL: Tom = [MARCA, Color32::from_rgb(0xd0, 0x00, 0x45), Color32::WHITE];
 
 /// A largura acompanha os textos do idioma em uso.
 pub fn tamanho(ctx: &Context, video: bool) -> Vec2 {
@@ -243,11 +255,7 @@ impl Barra<'_> {
                 .enumerate()
             {
                 let linha = Rect::from_min_size(r.min + vec2(0.0, y), vec2(r.width(), altura));
-                let cor = if i == traco {
-                    c
-                } else {
-                    Color32::from_gray(105)
-                };
+                let cor = if i == traco { c } else { cinza(105) };
                 p.rect_filled(linha, altura / 2.0, cor);
             }
         });
@@ -380,7 +388,7 @@ fn amostra_de_cor(p: &Painter, r: Rect, cor: Color32) {
         quadrado,
         4.0,
         cor,
-        Stroke::new(1.0, Color32::from_gray(150)),
+        Stroke::new(1.0, cinza(150)),
         StrokeKind::Inside,
     );
 }
@@ -390,7 +398,7 @@ fn alca(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(ALCA, BOTAO), Sense::hover());
     for x in [-2.5, 2.5] {
         for y in [-5.0, 0.0, 5.0] {
-            let cor = Color32::from_gray(150);
+            let cor = cinza(150);
             ui.painter()
                 .circle_filled(r.center() + vec2(x, y), 1.25, cor);
         }
@@ -401,7 +409,7 @@ fn alca(ui: &mut Ui) {
 fn divisoria(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(DIVISORIA, 20.0), Sense::hover());
     let meio = r.center().x.floor() + 0.5;
-    let traco = Stroke::new(1.0, Color32::from_gray(58));
+    let traco = Stroke::new(1.0, cinza(58));
     ui.painter()
         .line_segment([pos2(meio, r.min.y), pos2(meio, r.max.y)], traco);
 }
@@ -436,7 +444,7 @@ fn base(ui: &mut Ui, tamanho: Vec2, [fundo, sobre, cor]: Tom) -> (Response, Colo
     ui.painter()
         .rect_filled(r, CANTO, if destaque { sobre } else { fundo });
     if resposta.has_focus() {
-        // Por fora, para aparecer também no botão claro.
+        // Por fora, para aparecer também no botão colorido.
         ui.painter().rect_stroke(
             r,
             CANTO,
@@ -450,11 +458,12 @@ fn base(ui: &mut Ui, tamanho: Vec2, [fundo, sobre, cor]: Tom) -> (Response, Colo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::idioma::{IDIOMAS, usar};
+    use crate::idioma::{IDIOMAS, travar, usar};
     use eframe::egui::{Pos2, RawInput, Shape};
 
     #[test]
     fn em_todo_idioma_a_barra_cabe_nos_textos_e_a_fonte_tem_as_letras() {
+        let _trava = travar();
         for (i, idioma) in IDIOMAS.iter().enumerate() {
             usar(i);
             if idioma.precisa_de_fonte() && idioma.fonte().is_none() {

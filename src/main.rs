@@ -3,6 +3,8 @@
 mod app;
 #[cfg(windows)]
 mod atualizacao;
+#[cfg(windows)]
+mod aviso;
 mod barra;
 #[cfg(windows)]
 mod espera;
@@ -11,6 +13,10 @@ mod idioma;
 #[cfg(windows)]
 mod inicializacao;
 mod marcas;
+#[cfg(windows)]
+mod menu;
+#[cfg(windows)]
+mod moldura;
 #[cfg(windows)]
 mod opcoes;
 #[cfg(windows)]
@@ -43,6 +49,9 @@ pub const GRAVAR: &str = "--gravar";
 /// Seguido da versão nova, se houver.
 #[cfg(windows)]
 pub const OPCOES: &str = "--opcoes";
+/// Seguido do tipo e do texto.
+#[cfg(windows)]
+pub const AVISO: &str = "--aviso";
 
 fn main() {
     idioma::iniciar();
@@ -54,6 +63,7 @@ fn main() {
         Some(residente::ESPERAR) => executar(true, false),
         Some(GRAVAR) => area_dos_argumentos().and_then(painel::executar),
         Some(OPCOES) => opcoes::executar(),
+        Some(AVISO) => aviso::executar(),
         _ => residente::executar(),
     };
     #[cfg(not(windows))]
@@ -187,6 +197,9 @@ pub fn segundos() -> u64 {
 }
 
 pub fn erro(mensagem: &str) {
+    #[cfg(windows)]
+    aviso::mostrar(aviso::Tipo::Erro, mensagem);
+    #[cfg(not(windows))]
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("Sidecrop")
