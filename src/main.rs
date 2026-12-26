@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+#[cfg(windows)]
+mod atualizacao;
 mod barra;
 #[cfg(windows)]
 mod espera;
@@ -17,6 +19,8 @@ mod preferencias;
 #[cfg(windows)]
 mod residente;
 mod selecao;
+#[cfg(windows)]
+mod sinal;
 #[cfg(windows)]
 mod som;
 #[cfg(windows)]
@@ -36,6 +40,7 @@ pub const CAPTURAR_VIDEO: &str = "--capturar-video";
 /// Seguido da posição e do tamanho da área, em pixels.
 #[cfg(windows)]
 pub const GRAVAR: &str = "--gravar";
+/// Seguido da versão nova, se houver.
 #[cfg(windows)]
 pub const OPCOES: &str = "--opcoes";
 

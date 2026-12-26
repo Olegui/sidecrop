@@ -1,1 +1,3 @@
 /target
+# Chave que assina os instaladores: nunca pode ir para o repositório.
+*.key

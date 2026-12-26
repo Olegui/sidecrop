@@ -1,3 +1,6 @@
 # Fora da barra de linguagens do GitHub: só empacotam o programa.
 *.nsi linguist-detectable=false
 *.ps1 linguist-detectable=false
+
+# A conversão de fim de linha estragaria a chave e a assinatura de teste.
+*.bin binary

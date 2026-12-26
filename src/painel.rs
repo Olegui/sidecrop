@@ -42,7 +42,7 @@ use crate::marcas::CORES;
 use crate::{barra, gravacao, preferencias, selecao, video};
 
 /// Existe enquanto há uma gravação; sinalizado, ela termina.
-const EVENTO: PCWSTR = w!("Sidecrop.gravando");
+pub const EVENTO: PCWSTR = w!("Sidecrop.gravando");
 
 /// Depois deste tempo sem o mouse, a barra fica mais discreta.
 const DESCANSO: Duration = Duration::from_secs(2);
@@ -96,7 +96,7 @@ pub fn executar(area: [i32; 4]) -> Result<(), Box<dyn Error>> {
     let contorno = contorno(area, tela)?;
 
     let destino = caminho.clone();
-    let com_som = preferencias::som();
+    let com_som = preferencias::ligada(preferencias::SOM);
     let gravador = std::thread::spawn(move || {
         let r = video::gravar(area, &destino, &PARAR, &INICIO, com_som);
         TERMINOU.store(true, Ordering::Release);

@@ -13,8 +13,8 @@ os monitores. Para fechar, clique no ícone da bandeja e escolha "Sair".
 
 ### Opções (só no Windows)
 
-"Opções", no menu da bandeja, troca os atalhos do print e do vídeo, liga e desliga o som dos vídeos e a
-abertura com o Windows, e muda o idioma. Para trocar um atalho, clique nele e aperte as teclas novas; Esc
+"Opções", no menu da bandeja, troca os atalhos do print e do vídeo, liga e desliga o som dos vídeos, a
+abertura com o Windows e a procura por atualizações, e muda o idioma. Para trocar um atalho, clique nele e aperte as teclas novas; Esc
 desiste. Letras, números e teclas como Home precisam de Ctrl ou Alt.
 
 ### Idiomas
@@ -72,6 +72,13 @@ A barra pode ser arrastada para qualquer monitor, e fica mais transparente depoi
 - Termine a gravação antes de atualizar ou remover o programa: o instalador fecha tudo, e o vídeo se perde.
 - No Windows 10, o sistema desenha uma borda amarela no monitor gravado.
 
+### Atualizações (só no Windows)
+
+Ao abrir e uma vez por dia, o programa consulta no GitHub qual é a última versão; nada seu é enviado. Se houver
+uma nova, "Atualizar para a ..." aparece no menu da bandeja e em "Opções". Ele baixa o instalador, confere a
+assinatura, espera terminar um print ou vídeo em andamento, instala e abre de novo. Dá para desligar a procura
+em "Opções".
+
 ## Instalar no Windows
 
 Baixe o `sidecrop-instalador.exe` da última versão em Releases e abra. Ele instala só para o seu usuário,
@@ -93,6 +100,9 @@ apague a pasta e o atalho.
 Para gerar o instalador dos releases, com o [NSIS](https://nsis.sourceforge.io) instalado:
 
     .\gerar-instalador.ps1
+
+Ele também assina o instalador com a chave em `%USERPROFILE%\.sidecrop\assinatura.key`, que fica fora do
+repositório. Sem ela, o arquivo sai sem assinatura, e quem já tem o programa não consegue atualizar para ele.
 
 O executável fica em `target/release/sidecrop`. No Linux são necessários os pacotes de
 desenvolvimento listados no README do [xcap](https://github.com/nashaofu/xcap).

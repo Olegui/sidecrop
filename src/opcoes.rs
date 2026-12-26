@@ -12,10 +12,6 @@ use global_hotkey::{
     GlobalHotKeyManager,
     hotkey::{Code, HotKey, Modifiers},
 };
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-use windows_sys::Win32::System::Threading::{
-    CreateEventW, OpenEventW, SYNCHRONIZATION_SYNCHRONIZE,
-};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
@@ -25,18 +21,26 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use windows_sys::core::{PCWSTR, w};
 
 use crate::app::perguntar_descarte;
+use crate::atualizacao::Versao;
 use crate::barra::{self, NEUTRO, PRINCIPAL, botao_de_texto};
 use crate::idioma::{self, IDIOMAS, t};
-use crate::{inicializacao, preferencias};
+use crate::inicializacao;
+use crate::preferencias::{self, ATUALIZAR, SOM};
+use crate::sinal::Sinal;
 
 /// Existe enquanto um atalho está sendo escolhido, para o residente não obedecer às teclas.
-const ESCOLHENDO: PCWSTR = w!("Sidecrop.escolhendo");
+pub const ESCOLHENDO: PCWSTR = w!("Sidecrop.escolhendo");
 const SITE: &str = "https://assantech.com.br";
-const TAMANHO: Vec2 = vec2(480.0, 500.0);
+const TAMANHO: Vec2 = vec2(480.0, 540.0);
 const APAGADO: Color32 = Color32::from_gray(160);
 const ERRO: Color32 = Color32::from_rgb(255, 140, 130);
 
+/// Com este código de saída, a janela pede ao residente que atualize o programa.
+pub const PEDIU_ATUALIZACAO: i32 = 10;
+
 pub fn executar() -> Result<(), Box<dyn Error>> {
+    let nova = std::env::args().nth(2).and_then(|v| Versao::ler(&v));
+    let mut atualizar = false;
     let icone = eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo.png"))?;
     eframe::run_native(
         "Sidecrop.opcoes",
@@ -52,9 +56,12 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
         },
         Box::new(|cc| {
             preparar(&cc.egui_ctx);
-            Ok(Box::new(Opcoes::nova()))
+            Ok(Box::new(Opcoes::nova(nova, &mut atualizar)))
         }),
     )?;
+    if atualizar {
+        std::process::exit(PEDIU_ATUALIZACAO);
+    }
     Ok(())
 }
 
@@ -66,14 +73,6 @@ pub fn mostrar() {
         let j = FindWindowW(null(), nome.as_ptr());
         ShowWindow(j, SW_RESTORE);
         SetForegroundWindow(j);
-    }
-}
-
-pub fn escolhendo() -> bool {
-    // SAFETY: o identificador é fechado logo em seguida.
-    unsafe {
-        let e = OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, ESCOLHENDO);
-        !e.is_null() && CloseHandle(e) != 0
     }
 }
 
@@ -143,11 +142,15 @@ struct Valores {
     /// O do print e o do vídeo.
     atalhos: [HotKey; 2],
     som: bool,
+    procurar_atualizacoes: bool,
     abrir_com_windows: bool,
     idioma: usize,
 }
 
-struct Opcoes {
+struct Opcoes<'a> {
+    nova: Option<Versao>,
+    /// Pedido para atualizar ao fechar.
+    atualizar: &'a mut bool,
     guardados: Valores,
     valores: Valores,
     escolha: Option<Escolha>,
@@ -162,25 +165,21 @@ struct Escolha {
     qual: usize,
     /// Código da tecla apertada e o que ela dá; só vale quando ela é solta.
     apertado: Option<(i32, Result<HotKey, &'static str>)>,
-    evento: HANDLE,
+    _sinal: Sinal,
 }
 
-impl Drop for Escolha {
-    fn drop(&mut self) {
-        // SAFETY: o evento foi criado para esta escolha.
-        unsafe { CloseHandle(self.evento) };
-    }
-}
-
-impl Opcoes {
-    fn nova() -> Self {
+impl<'a> Opcoes<'a> {
+    fn nova(nova: Option<Versao>, atualizar: &'a mut bool) -> Self {
         let guardados = Valores {
             atalhos: preferencias::atalhos(),
-            som: preferencias::som(),
+            som: preferencias::ligada(SOM),
+            procurar_atualizacoes: preferencias::ligada(ATUALIZAR),
             abrir_com_windows: inicializacao::ligada(inicializacao::NOME),
             idioma: idioma::atual(),
         };
         Self {
+            nova,
+            atualizar,
             valores: guardados.clone(),
             guardados,
             escolha: None,
@@ -226,6 +225,13 @@ impl Opcoes {
             let versao = env!("CARGO_PKG_VERSION");
             let texto = format!("Sidecrop {versao} · {}", t.icones_e_fonte);
             ui.label(RichText::new(texto).color(APAGADO));
+            if let Some(v) = self.nova {
+                let texto = t.atualizar_para.replace("{}", &v.to_string());
+                if ui.link(RichText::new(texto).underline()).clicked() {
+                    *self.atualizar = true;
+                    self.cancelar(ui);
+                }
+            }
         });
         CentralPanel::default().frame(margem).show(ui, |ui| {
             secao(ui, t.atalhos);
@@ -241,6 +247,10 @@ impl Opcoes {
             secao(ui, t.geral);
             ui.checkbox(&mut self.valores.som, t.gravar_som);
             ui.checkbox(&mut self.valores.abrir_com_windows, t.abrir_com_windows);
+            ui.checkbox(
+                &mut self.valores.procurar_atualizacoes,
+                t.procurar_atualizacoes,
+            );
             linha(ui, t.idioma, |ui| {
                 ComboBox::from_id_salt("idioma")
                     .width(200.0)
@@ -275,8 +285,7 @@ impl Opcoes {
             self.escolha = (!esperando).then(|| Escolha {
                 qual: i,
                 apertado: None,
-                // SAFETY: o nome é estático; `Escolha` fecha o evento.
-                evento: unsafe { CreateEventW(null(), 1, 0, ESCOLHENDO) },
+                _sinal: Sinal::novo(ESCOLHENDO),
             });
         }
     }
@@ -331,7 +340,10 @@ impl Opcoes {
             preferencias::guardar_atalhos(novo.atalhos);
         }
         if novo.som != antes.som {
-            preferencias::guardar_som(novo.som);
+            preferencias::ligar(SOM, novo.som);
+        }
+        if novo.procurar_atualizacoes != antes.procurar_atualizacoes {
+            preferencias::ligar(ATUALIZAR, novo.procurar_atualizacoes);
         }
         if novo.abrir_com_windows != antes.abrir_com_windows
             && let Err(e) = inicializacao::definir(inicializacao::NOME, novo.abrir_com_windows)
@@ -359,7 +371,7 @@ impl Opcoes {
     }
 }
 
-impl eframe::App for Opcoes {
+impl eframe::App for Opcoes<'_> {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let esc = self.escolha.is_none() && ui.input(|i| i.key_pressed(Key::Escape));
         self.escolher(ui);
@@ -374,7 +386,10 @@ impl eframe::App for Opcoes {
             let t = t();
             match perguntar_descarte(ui, t.descartar_opcoes, t.descartar_opcoes_texto) {
                 Some(true) => self.fechar(ui),
-                Some(false) => self.confirmando = false,
+                Some(false) => {
+                    self.confirmando = false;
+                    *self.atualizar = false;
+                }
                 None => {}
             }
         }

@@ -14,8 +14,12 @@ const ESTILO: &str = "estilo.txt";
 const IDIOMA: &str = "idioma.txt";
 #[cfg(windows)]
 const ATALHOS: &str = "atalhos.txt";
+/// Se os vídeos levam o som do computador.
 #[cfg(windows)]
-const SOM: &str = "som.txt";
+pub const SOM: &str = "som.txt";
+/// Se o programa procura versões novas.
+#[cfg(windows)]
+pub const ATUALIZAR: &str = "atualizar.txt";
 const PADRAO: Estilo = Estilo { cor: 0, traco: 1 };
 
 fn arquivo(nome: &str) -> Option<PathBuf> {
@@ -63,15 +67,15 @@ pub fn guardar_atalhos([print, video]: [HotKey; 2]) {
     gravar(ATALHOS, &format!("{print}\n{video}\n"));
 }
 
-/// Se os vídeos levam o som do computador.
+/// `SOM` ou `ATUALIZAR`; ligada enquanto ninguém a desliga.
 #[cfg(windows)]
-pub fn som() -> bool {
-    abrir(SOM).is_none_or(|t| t.trim() != "0")
+pub fn ligada(opcao: &str) -> bool {
+    abrir(opcao).is_none_or(|t| t.trim() != "0")
 }
 
 #[cfg(windows)]
-pub fn guardar_som(sim: bool) {
-    gravar(SOM, if sim { "1" } else { "0" });
+pub fn ligar(opcao: &str, sim: bool) {
+    gravar(opcao, if sim { "1" } else { "0" });
 }
 
 #[cfg(windows)]

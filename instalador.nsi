@@ -4,6 +4,7 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 RequestExecutionLevel user
 
+!include FileFunc.nsh
 !include MUI2.nsh
 !include x64.nsh
 
@@ -116,6 +117,13 @@ Section
     FileOpen $0 "$APPDATA\${NOME}\idioma.txt" w
     FileWrite $0 "$(CODIGO)"
     FileClose $0
+  ${EndIf}
+  ; Quem atualiza pelo próprio programa espera que ele volte a abrir.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/ABRIR" $1
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\${EXE}"'
   ${EndIf}
 SectionEnd
 

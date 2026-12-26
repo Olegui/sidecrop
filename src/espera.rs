@@ -3,9 +3,8 @@
 
 use std::io::stdin;
 use std::process::Command;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use eframe::egui::{Context, ViewportCommand, ViewportId};
@@ -17,17 +16,23 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetWindowTextLengthW, GetWindowTextW, HWND_TOPMOST, SW_HIDE, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos, ShowWindow,
 };
-use windows_sys::core::BOOL;
+use windows_sys::core::{BOOL, PCWSTR, w};
 
 use crate::app::{Captura, TITULO};
+use crate::sinal::Sinal;
 
 /// Linha que pede a seleção de uma área para vídeo; qualquer outra pede um print.
 pub const VIDEO: &str = "video";
 
+/// Existe do pedido até o print ser copiado, salvo ou cancelado.
+pub const OCUPADA: PCWSTR = w!("Sidecrop.capturando");
+
+type Ocupado = Arc<Mutex<Option<Sinal>>>;
+
 pub struct Espera {
     /// As imagens e se o pedido é para gravar um vídeo.
     capturas: Receiver<(Vec<Captura>, bool)>,
-    ocupado: Arc<AtomicBool>,
+    ocupado: Ocupado,
     thread: u32,
 }
 
@@ -38,7 +43,7 @@ impl Espera {
         // SAFETY: só lê o número da thread atual.
         let thread = unsafe { GetCurrentThreadId() };
         let (enviar, capturas) = channel();
-        let ocupado = Arc::new(AtomicBool::new(false));
+        let ocupado = Ocupado::default();
         let espera = Self {
             capturas,
             ocupado: ocupado.clone(),
@@ -52,14 +57,18 @@ impl Espera {
                     break;
                 }
                 let video = linha.trim_end() == VIDEO;
-                if ocupado.swap(true, Ordering::AcqRel) {
-                    continue;
+                {
+                    let mut o = travar(&ocupado);
+                    if o.is_some() {
+                        continue;
+                    }
+                    *o = Some(Sinal::novo(OCUPADA));
                 }
                 let novas = match crate::capturar() {
                     Ok(c) => c,
                     Err(e) => {
                         crate::erro(&e.to_string());
-                        ocupado.store(false, Ordering::Release);
+                        *travar(&ocupado) = None;
                         continue;
                     }
                 };
@@ -78,7 +87,7 @@ impl Espera {
                 ctx.request_repaint();
             }
             // O residente fechou; um print aberto ou sendo salvo ainda termina.
-            while ocupado.load(Ordering::Acquire) {
+            while travar(&ocupado).is_some() {
                 std::thread::sleep(Duration::from_millis(100));
             }
             std::process::exit(0);
@@ -100,8 +109,12 @@ impl Espera {
 
     /// O print anterior terminou; o próximo pedido já pode ser atendido.
     pub fn liberar(&self) {
-        self.ocupado.store(false, Ordering::Release);
+        *travar(&self.ocupado) = None;
     }
+}
+
+fn travar(ocupado: &Ocupado) -> MutexGuard<'_, Option<Sinal>> {
+    ocupado.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn mesmos_lugares(capturas: &[Captura], lugares: &[[i64; 4]]) -> bool {
