@@ -48,7 +48,7 @@ No macOS, use Cmd no lugar de Ctrl.
 
 ## Instalar no Windows
 
-Baixe o zip da última versão em Releases, extraia em uma pasta fixa e abra o `sidecrop.exe`.
+Baixe o `sidecrop.exe` da última versão em Releases, deixe em uma pasta fixa e abra.
 
 Para instalar a partir do código, com o [Rust](https://rustup.rs) instalado, rode na pasta do projeto:
 
