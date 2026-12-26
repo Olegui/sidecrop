@@ -12,6 +12,8 @@ use tray_icon::{
     Icon, TrayIconBuilder,
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, Submenu},
 };
+use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError};
+use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, MSG, SM_CXSMICON,
 };
@@ -23,10 +25,13 @@ use crate::inicializacao;
 pub const ESPERAR: &str = "--esperar";
 
 pub fn executar() -> Result<(), Box<dyn Error>> {
+    if ja_aberto() {
+        return Ok(());
+    }
     let teclas = GlobalHotKeyManager::new()?;
     teclas
         .register(HotKey::new(None, Code::PrintScreen))
-        .map_err(|e| format!("{}\n{e}", t().erro_tecla))?;
+        .map_err(|_| t().erro_tecla)?;
 
     let capturar = MenuItem::new(t().capturar, true, None);
     let iniciar = CheckMenuItem::new(
@@ -92,6 +97,21 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+/// Se outro Sidecrop já está na bandeja. O mutex fica aberto de propósito: o Windows o fecha com o processo.
+fn ja_aberto() -> bool {
+    // SAFETY: o nome é uma string UTF-16 estática terminada em zero, e o erro é lido logo em seguida.
+    let erro = unsafe {
+        CreateMutexW(
+            std::ptr::null(),
+            0,
+            windows_sys::core::w!("Sidecrop.residente"),
+        );
+        GetLastError()
+    };
+    // Acesso negado: o que está aberto roda como administrador.
+    matches!(erro, ERROR_ALREADY_EXISTS | ERROR_ACCESS_DENIED)
 }
 
 /// Abre o processo que faz as capturas, já em espera (ver `espera`).

@@ -75,7 +75,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "No monitor found.",
         erro_monitores: "The monitors changed during the capture.",
         erro_janela: "Window unavailable.",
-        erro_tecla: "Could not use the PrintScreen key. Sidecrop is already open or another program is using this key.",
+        erro_tecla: "Could not use the PrintScreen key. Another program is using this key.",
         erro_abrir_com_windows: "Could not change the Start with Windows setting.",
     },
     Textos {
@@ -112,7 +112,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "Nenhum monitor encontrado.",
         erro_monitores: "Os monitores mudaram durante a captura.",
         erro_janela: "Janela indisponível.",
-        erro_tecla: "Não foi possível usar a tecla PrintScreen. O Sidecrop já está aberto ou outro programa usa essa tecla.",
+        erro_tecla: "Não foi possível usar a tecla PrintScreen. Outro programa está usando essa tecla.",
         erro_abrir_com_windows: "Não foi possível mudar a abertura com o Windows.",
     },
     Textos {
@@ -149,7 +149,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "No se encontró ningún monitor.",
         erro_monitores: "Los monitores cambiaron durante la captura.",
         erro_janela: "Ventana no disponible.",
-        erro_tecla: "No se pudo usar la tecla ImprPant. Sidecrop ya está abierto u otro programa usa esa tecla.",
+        erro_tecla: "No se pudo usar la tecla ImprPant. Otro programa está usando esa tecla.",
         erro_abrir_com_windows: "No se pudo cambiar el inicio con Windows.",
     },
     Textos {
@@ -186,7 +186,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "Aucun écran trouvé.",
         erro_monitores: "Les écrans ont changé pendant la capture.",
         erro_janela: "Fenêtre indisponible.",
-        erro_tecla: "Impossible d’utiliser la touche Impr. écran. Sidecrop est déjà ouvert ou un autre programme utilise cette touche.",
+        erro_tecla: "Impossible d’utiliser la touche Impr. écran. Un autre programme utilise cette touche.",
         erro_abrir_com_windows: "Impossible de modifier le lancement au démarrage de Windows.",
     },
     Textos {
@@ -216,7 +216,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "Kein Bildschirm gefunden.",
         erro_monitores: "Die Bildschirme haben sich während der Aufnahme geändert.",
         erro_janela: "Fenster nicht verfügbar.",
-        erro_tecla: "Die Druck-Taste kann nicht verwendet werden. Sidecrop ist bereits geöffnet oder ein anderes Programm nutzt diese Taste.",
+        erro_tecla: "Die Druck-Taste kann nicht verwendet werden. Ein anderes Programm nutzt diese Taste.",
         erro_abrir_com_windows: "Der Start mit Windows konnte nicht geändert werden.",
     },
     Textos {
@@ -253,7 +253,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "Nessun monitor trovato.",
         erro_monitores: "I monitor sono cambiati durante la cattura.",
         erro_janela: "Finestra non disponibile.",
-        erro_tecla: "Impossibile usare il tasto Stamp. Sidecrop è già aperto o un altro programma usa questo tasto.",
+        erro_tecla: "Impossibile usare il tasto Stamp. Un altro programma sta usando questo tasto.",
         erro_abrir_com_windows: "Impossibile modificare l’avvio con Windows.",
     },
     Textos {
@@ -290,7 +290,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "Монитор не найден.",
         erro_monitores: "Мониторы изменились во время съёмки.",
         erro_janela: "Окно недоступно.",
-        erro_tecla: "Не удалось использовать клавишу PrintScreen. Sidecrop уже открыт или эту клавишу использует другая программа.",
+        erro_tecla: "Не удалось использовать клавишу PrintScreen. Эту клавишу использует другая программа.",
         erro_abrir_com_windows: "Не удалось изменить запуск вместе с Windows.",
     },
     Textos {
@@ -324,7 +324,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "未找到显示器。",
         erro_monitores: "截图过程中显示器发生了变化。",
         erro_janela: "窗口不可用。",
-        erro_tecla: "无法使用 PrintScreen 键。Sidecrop 已在运行，或其他程序正在使用此键。",
+        erro_tecla: "无法使用 PrintScreen 键。其他程序正在使用此键。",
         erro_abrir_com_windows: "无法更改开机启动设置。",
     },
     Textos {
@@ -359,7 +359,7 @@ pub static IDIOMAS: [Textos; 9] = [
         erro_sem_monitor: "モニターが見つかりません。",
         erro_monitores: "キャプチャ中にモニターの構成が変わりました。",
         erro_janela: "ウィンドウを利用できません。",
-        erro_tecla: "PrintScreen キーを使用できません。Sidecrop が既に起動しているか、別のプログラムがこのキーを使用しています。",
+        erro_tecla: "PrintScreen キーを使用できません。別のプログラムがこのキーを使用しています。",
         erro_abrir_com_windows: "Windows と同時に起動する設定を変更できませんでした。",
     },
 ];
