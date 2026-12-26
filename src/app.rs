@@ -14,6 +14,7 @@ use crate::barra::{self, Barra};
 #[cfg(windows)]
 use crate::espera::{Espera, encobrir};
 use crate::gravacao::{compor, gravar};
+use crate::idioma::t;
 use crate::marcas::{Estilo, FOLGA_TEXTO, Forma, Marca, Quadro, TRACOS};
 use crate::preferencias;
 use crate::selecao::{
@@ -97,6 +98,8 @@ pub struct App<'a> {
     sob_mouse: Option<usize>,
     /// Quanto a barra foi arrastada quando está por cima da seleção.
     desvio: Vec2,
+    /// Tamanho da barra, atualizado a cada quadro.
+    barra: Vec2,
     gesto: Option<Gesto>,
     ferramenta: Ferramenta,
     estilo: Estilo,
@@ -143,7 +146,7 @@ impl<'a> App<'a> {
             encobrir(true);
         }
         cc.egui_ctx.set_fonts(barra::fontes());
-        let janela = cc.winit_window().ok_or("Janela indisponível.")?;
+        let janela = cc.winit_window().ok_or(t().erro_janela)?;
         let mut telas = Vec::new();
         let referencia = janela
             .available_monitors()
@@ -202,6 +205,7 @@ impl<'a> App<'a> {
             ativa: 0,
             sob_mouse: None,
             desvio: Vec2::ZERO,
+            barra: Vec2::ZERO,
             gesto: None,
             ferramenta: Ferramenta::Selecionar,
             estilo: preferencias::carregar(),
@@ -260,13 +264,13 @@ impl<'a> App<'a> {
             .chain((0..self.telas.len()).filter(|&i| sobrepoe(self.telas[i].area, sel)))
             .find_map(|i| {
                 let (sel, janela) = na(i);
-                Some((i, lugar_da_barra(sel, janela, barra::TAMANHO)?, false))
+                Some((i, lugar_da_barra(sel, janela, self.barra)?, false))
             })
             .unwrap_or_else(|| {
                 let (sel, janela) = na(ativa);
                 (
                     ativa,
-                    barra_dentro(sel, janela, barra::TAMANHO, self.desvio),
+                    barra_dentro(sel, janela, self.barra, self.desvio),
                     true,
                 )
             })
@@ -275,6 +279,7 @@ impl<'a> App<'a> {
     fn mostrar_tela(&mut self, i: usize, ui: &mut Ui) {
         let tela = ui.ctx().viewport_rect();
         self.telas[i].janela = tela;
+        self.barra = barra::tamanho(ui.ctx());
         if self.aquecendo {
             // O que for digitado agora era para outro programa.
             ui.input_mut(|e| e.events.clear());
@@ -357,7 +362,7 @@ impl<'a> App<'a> {
             .mostrar(ui, lugar);
             if solta {
                 // Guarda só o que a barra andou de fato, sem acumular além da beirada.
-                let em = |d| barra_dentro(sel, tela, barra::TAMANHO, d).min;
+                let em = |d| barra_dentro(sel, tela, self.barra, d).min;
                 self.desvio = em(self.desvio + arrasto) - em(Vec2::ZERO);
             }
             if let Some(a) = acao {
@@ -862,19 +867,19 @@ impl<'a> App<'a> {
             .frame(moldura)
             .show(ui.ctx(), |ui| {
                 ui.set_width(300.0);
-                ui.heading("Descartar o print?");
+                ui.heading(t().descartar_titulo);
                 ui.add_space(6.0);
-                ui.label("As marcações que você fez serão perdidas.");
+                ui.label(t().descartar_texto);
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
-                    let descartar = ui.button("Descartar");
+                    let descartar = ui.button(t().descartar);
                     if ui.memory(|m| m.focused().is_none()) {
                         descartar.request_focus();
                     }
                     if descartar.clicked() {
                         self.fechar(ui);
                     }
-                    if ui.button("Continuar editando").clicked() {
+                    if ui.button(t().continuar).clicked() {
                         self.confirmando = false;
                     }
                 });

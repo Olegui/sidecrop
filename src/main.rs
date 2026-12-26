@@ -5,6 +5,7 @@ mod barra;
 #[cfg(windows)]
 mod espera;
 mod gravacao;
+mod idioma;
 #[cfg(windows)]
 mod inicializacao;
 mod marcas;
@@ -17,9 +18,11 @@ use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use app::{App, Captura, Destino, janela};
+use idioma::t;
 use xcap::image::RgbaImage;
 
 fn main() {
+    idioma::iniciar();
     // Fora do Windows quem associa a tecla é o próprio sistema (ver README).
     #[cfg(windows)]
     let resultado = match std::env::args().nth(1).as_deref() {
@@ -78,7 +81,7 @@ pub fn capturar() -> Result<Vec<Captura>, Box<dyn Error>> {
         (0..total).map(capturar_monitor).collect::<Result<_, _>>()?
     };
     if capturas.is_empty() {
-        return Err("Nenhum monitor encontrado.".into());
+        return Err(t().erro_sem_monitor.into());
     }
     Ok(capturas)
 }
@@ -89,7 +92,7 @@ fn capturar_monitor(i: usize) -> Result<Captura, String> {
         let todos = xcap::Monitor::all()?;
         let m = todos
             .get(i)
-            .ok_or_else(|| xcap::XCapError::new("Os monitores mudaram durante a captura."))?;
+            .ok_or_else(|| xcap::XCapError::new(t().erro_monitores))?;
         Ok(Captura {
             x: m.x()?,
             y: m.y()?,
@@ -122,17 +125,14 @@ fn salvar(imagem: &RgbaImage) {
         .as_secs();
     // Se falhar, pergunta de novo em vez de perder o print.
     while let Some(caminho) = rfd::FileDialog::new()
-        .set_title("Salvar print")
-        .add_filter("Imagem PNG", &["png"])
+        .set_title(t().salvar_titulo)
+        .add_filter(t().imagem_png, &["png"])
         .set_file_name(format!("print-{segundos}.png"))
         .save_file()
     {
         match imagem.save(&caminho) {
             Ok(()) => return,
-            Err(e) => erro(&format!(
-                "Não foi possível salvar em {}.\n{e}",
-                caminho.display()
-            )),
+            Err(e) => erro(&format!("{} {}\n{e}", t().erro_salvar, caminho.display())),
         }
     }
 }

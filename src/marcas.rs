@@ -7,13 +7,14 @@ use eframe::egui::{
     Color32, Context, FontId, Galley, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2,
 };
 
-pub const CORES: [(&str, Color32); 6] = [
-    ("Vermelho", Color32::from_rgb(226, 46, 46)),
-    ("Amarelo", Color32::from_rgb(250, 200, 30)),
-    ("Verde", Color32::from_rgb(30, 160, 80)),
-    ("Azul", Color32::from_rgb(30, 110, 230)),
-    ("Preto", Color32::from_rgb(20, 20, 20)),
-    ("Branco", Color32::from_rgb(255, 255, 255)),
+/// Os nomes ficam em `idioma`, na mesma ordem.
+pub const CORES: [Color32; 6] = [
+    Color32::from_rgb(226, 46, 46),
+    Color32::from_rgb(250, 200, 30),
+    Color32::from_rgb(30, 160, 80),
+    Color32::from_rgb(30, 110, 230),
+    Color32::from_rgb(20, 20, 20),
+    Color32::from_rgb(255, 255, 255),
 ];
 pub const TRACOS: [f32; 3] = [2.0, 4.0, 7.0];
 const LETRAS: [f32; 3] = [18.0, 26.0, 38.0];
@@ -66,7 +67,7 @@ impl Marca {
     }
 
     pub fn cor(&self) -> Color32 {
-        CORES[self.estilo.cor].1
+        CORES[self.estilo.cor]
     }
 
     pub fn ret(&self) -> Rect {

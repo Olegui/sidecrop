@@ -1,15 +1,19 @@
-//! Última cor e espessura usadas. É só conveniência: se falhar, vale o padrão.
+//! Última cor e espessura usadas e idioma escolhido. É só conveniência: se falhar, vale o padrão.
 
 use std::fs;
 use std::path::PathBuf;
 
+use crate::idioma;
 use crate::marcas::{CORES, Estilo, TRACOS};
 
+const ESTILO: &str = "estilo.txt";
+/// O instalador também escreve este.
+const IDIOMA: &str = "idioma.txt";
 const PADRAO: Estilo = Estilo { cor: 0, traco: 1 };
 
-fn arquivo() -> Option<PathBuf> {
-    let var = |nome| {
-        std::env::var_os(nome)
+fn arquivo(nome: &str) -> Option<PathBuf> {
+    let var = |v| {
+        std::env::var_os(v)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
     };
@@ -20,22 +24,37 @@ fn arquivo() -> Option<PathBuf> {
     } else {
         var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))
     };
-    base.map(|b| b.join("sidecrop").join("estilo.txt"))
+    base.map(|b| b.join("sidecrop").join(nome))
 }
 
 pub fn carregar() -> Estilo {
-    arquivo()
-        .and_then(|a| fs::read_to_string(a).ok())
-        .and_then(|t| ler(&t))
-        .unwrap_or(PADRAO)
+    abrir(ESTILO).and_then(|t| ler(&t)).unwrap_or(PADRAO)
 }
 
 pub fn guardar(estilo: Estilo) {
-    if let Some(a) = arquivo()
+    gravar(ESTILO, &format!("{} {}", estilo.cor, estilo.traco));
+}
+
+/// Posição em `IDIOMAS`, se o usuário ou o instalador escolheu um.
+pub fn idioma() -> Option<usize> {
+    idioma::achar(&abrir(IDIOMA)?)
+}
+
+#[cfg(windows)]
+pub fn guardar_idioma(codigo: &str) {
+    gravar(IDIOMA, codigo);
+}
+
+fn abrir(nome: &str) -> Option<String> {
+    fs::read_to_string(arquivo(nome)?).ok()
+}
+
+fn gravar(nome: &str, texto: &str) {
+    if let Some(a) = arquivo(nome)
         && let Some(pasta) = a.parent()
         && fs::create_dir_all(pasta).is_ok()
     {
-        let _ = fs::write(&a, format!("{} {}", estilo.cor, estilo.traco));
+        let _ = fs::write(&a, texto);
     }
 }
 

@@ -10,12 +10,13 @@ use global_hotkey::{
 };
 use tray_icon::{
     Icon, TrayIconBuilder,
-    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, Submenu},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, MSG, SM_CXSMICON,
 };
 
+use crate::idioma::{self, IDIOMAS, t};
 use crate::inicializacao;
 
 /// Argumento do processo que fica em espera; só o residente usa.
@@ -23,22 +24,33 @@ pub const ESPERAR: &str = "--esperar";
 
 pub fn executar() -> Result<(), Box<dyn Error>> {
     let teclas = GlobalHotKeyManager::new()?;
-    teclas.register(HotKey::new(None, Code::PrintScreen)).map_err(|e| {
-        format!("Não foi possível usar a tecla PrintScreen. O Sidecrop já está aberto ou outro programa usa essa tecla.\n{e}")
-    })?;
+    teclas
+        .register(HotKey::new(None, Code::PrintScreen))
+        .map_err(|e| format!("{}\n{e}", t().erro_tecla))?;
 
-    let capturar = MenuItem::new("Capturar (PrintScreen)", true, None);
+    let capturar = MenuItem::new(t().capturar, true, None);
     let iniciar = CheckMenuItem::new(
-        "Abrir com o Windows",
+        t().abrir_com_windows,
         true,
         inicializacao::ligada(inicializacao::NOME),
         None,
     );
-    let sair = MenuItem::new("Sair", true, None);
+    let idiomas = Submenu::new(t().idioma, true);
+    let opcoes: Vec<_> = IDIOMAS
+        .iter()
+        .enumerate()
+        .map(|(i, l)| CheckMenuItem::new(l.nome, true, i == idioma::atual(), None))
+        .collect();
+    for o in &opcoes {
+        idiomas.append(o)?;
+    }
+    let sair = MenuItem::new(t().sair, true, None);
     let _bandeja = TrayIconBuilder::new()
         .with_tooltip("Sidecrop")
         .with_icon(icone()?)
-        .with_menu(Box::new(Menu::with_items(&[&capturar, &iniciar, &sair])?))
+        .with_menu(Box::new(Menu::with_items(&[
+            &capturar, &iniciar, &idiomas, &sair,
+        ])?))
         .build()?;
 
     let mut captura = preparar()?;
@@ -58,11 +70,22 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
             if e.id == *iniciar.id() {
                 let ligar = !inicializacao::ligada(inicializacao::NOME);
                 if let Err(e) = inicializacao::definir(inicializacao::NOME, ligar) {
-                    crate::erro(&format!(
-                        "Não foi possível mudar a abertura com o Windows.\n{e}"
-                    ));
+                    crate::erro(&format!("{}\n{e}", t().erro_abrir_com_windows));
                 }
                 iniciar.set_checked(inicializacao::ligada(inicializacao::NOME));
+                continue;
+            }
+            if let Some(i) = opcoes.iter().position(|o| e.id == *o.id()) {
+                idioma::definir(i);
+                for (j, o) in opcoes.iter().enumerate() {
+                    o.set_checked(j == i);
+                }
+                capturar.set_text(t().capturar);
+                iniciar.set_text(t().abrir_com_windows);
+                idiomas.set_text(t().idioma);
+                sair.set_text(t().sair);
+                // O processo em espera nasce com um idioma só; o antigo sai sozinho, sem perder um print aberto.
+                captura = preparar()?;
                 continue;
             }
             abrir(&mut captura)?;

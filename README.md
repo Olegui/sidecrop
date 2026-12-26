@@ -12,6 +12,12 @@ No Windows, abra o programa uma vez: ele fica na bandeja e o PrintScreen abre a 
 os monitores. Para fechar, clique no ícone da bandeja e escolha "Sair".
 No mesmo menu, "Abrir com o Windows" liga e desliga a abertura automática.
 
+### Idiomas
+
+Inglês, português, espanhol, francês, alemão, italiano, russo, chinês simplificado e japonês. O programa
+segue o idioma do sistema; no Windows, dá para escolher outro no instalador ou em "Idioma", no menu da
+bandeja. Os textos ficam em `src/idioma.rs` (programa) e `instalador.nsi` (instalador).
+
 No Linux e no macOS, cada execução abre a seleção (veja "Atalho de teclado").
 
 ### Recorte
