@@ -77,7 +77,7 @@ A barra pode ser arrastada para qualquer monitor, e fica mais transparente depoi
 Ao abrir e uma vez por dia, o programa consulta no GitHub qual é a última versão; nada seu é enviado. Se houver
 uma nova, "Atualizar para a ..." aparece no menu da bandeja e em "Opções". Ele baixa o instalador, confere a
 assinatura, espera terminar um print ou vídeo em andamento, instala e abre de novo. Dá para desligar a procura
-em "Opções".
+em "Opções"; "Procurar atualizações", no menu da bandeja, continua funcionando.
 
 ## Instalar no Windows
 

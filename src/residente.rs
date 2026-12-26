@@ -26,8 +26,10 @@ pub const ESPERAR: &str = "--esperar";
 static OPCOES_ABERTAS: AtomicBool = AtomicBool::new(false);
 /// A janela de opções fechou, e o que foi salvo ainda não foi relido.
 static OPCOES_FECHARAM: AtomicBool = AtomicBool::new(false);
-/// A janela de opções fechou pedindo a atualização.
+/// A janela de opções ou o aviso de versão nova pediu a atualização.
 static PEDIU_ATUALIZACAO: AtomicBool = AtomicBool::new(false);
+/// Uma procura pedida no menu.
+static PROCURANDO: AtomicBool = AtomicBool::new(false);
 /// Baixando, ou esperando a hora de instalar.
 static ATUALIZANDO: AtomicBool = AtomicBool::new(false);
 
@@ -50,14 +52,14 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
         sair.set_text(t.sair);
     };
     escrever(atalhos);
-    let menu = Menu::with_items(&[&capturar, &gravar, &opcoes, &sair])?;
-    // Só entra no menu quando há versão nova.
+    // Procura uma versão nova ou, se já há uma, atualiza.
     let atualizar = MenuItem::new("", true, None);
-    let mut oferta = None;
+    escrever_atualizacao(&atualizar);
+    let menu = Menu::with_items(&[&capturar, &gravar, &atualizar, &opcoes, &sair])?;
     let _bandeja = TrayIconBuilder::new()
         .with_tooltip("Sidecrop")
         .with_icon(icone()?)
-        .with_menu(Box::new(menu.clone()))
+        .with_menu(Box::new(menu))
         .build()?;
 
     let mut captura = preparar()?;
@@ -83,7 +85,11 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
             } else if e.id == *opcoes.id() {
                 abrir_opcoes()?;
             } else if e.id == *atualizar.id() {
-                iniciar_atualizacao();
+                if atualizacao::nova().is_some() {
+                    iniciar_atualizacao();
+                } else {
+                    procurar_atualizacao();
+                }
             } else if e.id == *gravar.id() {
                 abrir_video(&mut captura)?;
             } else {
@@ -110,22 +116,7 @@ pub fn executar() -> Result<(), Box<dyn Error>> {
         if PEDIU_ATUALIZACAO.swap(false, Ordering::AcqRel) {
             iniciar_atualizacao();
         }
-        let atual =
-            atualizacao::nova().map(|v| (v, ATUALIZANDO.load(Ordering::Acquire), idioma::atual()));
-        if let Some((v, andamento, _)) = atual
-            && atual != oferta
-        {
-            atualizar.set_text(if andamento {
-                t().atualizando.to_owned()
-            } else {
-                t().atualizar_para.replace("{}", &v.to_string())
-            });
-            atualizar.set_enabled(!andamento);
-            if oferta.is_none() {
-                menu.insert(&atualizar, 0)?;
-            }
-            oferta = atual;
-        }
+        escrever_atualizacao(&atualizar);
     }
     Ok(())
 }
@@ -136,6 +127,61 @@ fn registrar(teclas: &GlobalHotKeyManager, atalhos: [HotKey; 2]) {
     for a in recusados.into_iter().flatten() {
         crate::erro(&t().erro_tecla.replace("{}", &opcoes::escrever(a)));
     }
+}
+
+fn escrever_atualizacao(item: &MenuItem) {
+    let t = t();
+    let ocupado = if ATUALIZANDO.load(Ordering::Acquire) {
+        Some(t.atualizando)
+    } else if PROCURANDO.load(Ordering::Acquire) {
+        Some(t.procurando)
+    } else {
+        None
+    };
+    item.set_enabled(ocupado.is_none());
+    item.set_text(match (ocupado, atualizacao::nova()) {
+        (Some(texto), _) => texto.to_owned(),
+        (None, Some(v)) => t.atualizar_para.replace("{}", &v.to_string()),
+        (None, None) => t.procurar_atualizacoes.to_owned(),
+    });
+}
+
+/// Pedida no menu, vale mesmo com a procura automática desligada e sempre responde.
+fn procurar_atualizacao() {
+    if PROCURANDO.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let acordar = acordador();
+    acordar();
+    std::thread::spawn(move || {
+        let achada = atualizacao::procurar();
+        PROCURANDO.store(false, Ordering::Release);
+        acordar();
+        let t = t();
+        let mensagem = |nivel, texto: &str| {
+            rfd::MessageDialog::new()
+                .set_level(nivel)
+                .set_title("Sidecrop")
+                .set_description(texto)
+        };
+        match achada {
+            Ok(Some(v)) => {
+                let texto = t.pergunta_atualizar.replace("{}", &v.to_string());
+                let resposta = mensagem(rfd::MessageLevel::Info, &texto)
+                    .set_buttons(rfd::MessageButtons::YesNo)
+                    .show();
+                if resposta == rfd::MessageDialogResult::Yes {
+                    PEDIU_ATUALIZACAO.store(true, Ordering::Release);
+                    acordar();
+                }
+            }
+            Ok(None) => {
+                let texto = t.ja_atualizado.replace("{}", env!("CARGO_PKG_VERSION"));
+                mensagem(rfd::MessageLevel::Info, &texto).show();
+            }
+            Err(e) => crate::erro(&format!("{}\n{e}", t.erro_procurar)),
+        }
+    });
 }
 
 /// Baixa e instala em segundo plano, sem interromper um print, um vídeo ou as opções abertas.

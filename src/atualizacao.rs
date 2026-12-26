@@ -65,16 +65,23 @@ pub fn vigiar(avisar: impl Fn() + Send + 'static) {
             if Instant::now() < proxima || !preferencias::ligada(preferencias::ATUALIZAR) {
                 continue;
             }
-            let achada = publicada();
+            let achada = procurar();
             proxima = Instant::now() + if achada.is_ok() { 24 * HORA } else { HORA };
-            if let Ok(v) = achada
-                && Versao::ler(env!("CARGO_PKG_VERSION")).is_some_and(|atual| v > atual)
-            {
-                *NOVA.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
+            if let Ok(Some(_)) = achada {
                 avisar();
             }
         }
     });
+}
+
+/// Consulta o GitHub agora; o que achar também passa a valer em `nova`.
+pub fn procurar() -> Result<Option<Versao>, Box<dyn Error>> {
+    let v = publicada()?;
+    let achada = Versao::ler(env!("CARGO_PKG_VERSION"))
+        .is_some_and(|atual| v > atual)
+        .then_some(v);
+    *NOVA.lock().unwrap_or_else(|e| e.into_inner()) = achada;
+    Ok(achada)
 }
 
 /// Baixa, confere e, quando `livre`, instala. O instalador encerra este processo e abre a versão nova.
