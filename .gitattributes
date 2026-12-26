@@ -1,0 +1,3 @@
+# Fora da barra de linguagens do GitHub: só empacotam o programa.
+*.nsi linguist-detectable=false
+*.ps1 linguist-detectable=false
