@@ -48,7 +48,9 @@ No macOS, use Cmd no lugar de Ctrl.
 
 ## Instalar no Windows
 
-Baixe o `sidecrop.exe` da última versão em Releases, deixe em uma pasta fixa e abra.
+Baixe o `sidecrop-instalador.exe` da última versão em Releases e abra. Ele instala só para o seu usuário,
+sem pedir administrador. Para atualizar, rode o instalador novo; para remover, use Configurações >
+Aplicativos.
 
 Para instalar a partir do código, com o [Rust](https://rustup.rs) instalado, rode na pasta do projeto:
 
@@ -61,6 +63,10 @@ apague a pasta e o atalho.
 ## Compilar
 
     cargo build --release
+
+Para gerar o instalador dos releases, com o [NSIS](https://nsis.sourceforge.io) instalado:
+
+    .\gerar-instalador.ps1
 
 O executável fica em `target/release/sidecrop`. No Linux são necessários os pacotes de
 desenvolvimento listados no README do [xcap](https://github.com/nashaofu/xcap).
