@@ -10,11 +10,15 @@ mod idioma;
 mod inicializacao;
 mod marcas;
 #[cfg(windows)]
+mod opcoes;
+#[cfg(windows)]
 mod painel;
 mod preferencias;
 #[cfg(windows)]
 mod residente;
 mod selecao;
+#[cfg(windows)]
+mod som;
 #[cfg(windows)]
 mod video;
 
@@ -32,6 +36,8 @@ pub const CAPTURAR_VIDEO: &str = "--capturar-video";
 /// Seguido da posição e do tamanho da área, em pixels.
 #[cfg(windows)]
 pub const GRAVAR: &str = "--gravar";
+#[cfg(windows)]
+pub const OPCOES: &str = "--opcoes";
 
 fn main() {
     idioma::iniciar();
@@ -42,6 +48,7 @@ fn main() {
         Some(CAPTURAR_VIDEO) => executar(false, true),
         Some(residente::ESPERAR) => executar(true, false),
         Some(GRAVAR) => area_dos_argumentos().and_then(painel::executar),
+        Some(OPCOES) => opcoes::executar(),
         _ => residente::executar(),
     };
     #[cfg(not(windows))]

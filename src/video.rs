@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::som::{Amostra, Som, TAXA};
 use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
@@ -24,6 +25,7 @@ use windows::Win32::System::WinRT::Direct3D11::{
     CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
 };
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+
 use windows::core::{HSTRING, Interface, factory};
 
 pub type Resultado<T> = Result<T, Box<dyn Error + Send + Sync>>;
@@ -41,6 +43,7 @@ pub fn gravar(
     caminho: &Path,
     parar: &AtomicBool,
     comecou: &OnceLock<Instant>,
+    com_som: bool,
 ) -> Resultado<()> {
     // SAFETY: inicia o COM e o Media Foundation desta thread; valem até o processo acabar.
     unsafe {
@@ -49,9 +52,11 @@ pub fn gravar(
     }
     let placa = Placa::nova()?;
     let captura = Captura::nova(&placa, area)?;
+    // Sem o som, ainda vale ter o vídeo.
+    let mut som = com_som.then(Som::novo).and_then(Result::ok);
     // Alguns codificadores de placa recusam certos tamanhos; o do próprio Windows aceita.
-    let arquivo = Arquivo::novo(&placa, captura.tamanho, caminho, true)
-        .or_else(|_| Arquivo::novo(&placa, captura.tamanho, caminho, false))?;
+    let arquivo = Arquivo::novo(&placa, captura.tamanho, caminho, true, com_som)
+        .or_else(|_| Arquivo::novo(&placa, captura.tamanho, caminho, false, com_som))?;
 
     let limite = Instant::now() + Duration::from_secs(3);
     while !captura.atualizar(&placa)? {
@@ -62,14 +67,18 @@ pub fn gravar(
     }
     // Ritmo fixo: sem mudança na tela o Windows não manda quadro, e o último se repete.
     let inicio = *comecou.get_or_init(Instant::now);
+    if let Some(s) = &mut som {
+        s.comecar();
+    }
     let mut n = 0;
     let gravado = loop {
         if parar.load(Ordering::Relaxed) {
-            break Ok(());
+            break arquivo.escrever_som(&mut som, true);
         }
         let quadro = captura
             .atualizar(&placa)
-            .and_then(|_| arquivo.escrever(&placa, &captura.atual, n));
+            .and_then(|_| arquivo.escrever(&placa, &captura.atual, n))
+            .and_then(|_| arquivo.escrever_som(&mut som, false));
         if let Err(e) = quadro {
             break Err(e);
         }
@@ -261,13 +270,20 @@ impl Drop for Captura {
 struct Arquivo {
     escritor: IMFSinkWriter,
     trilha: u32,
+    trilha_do_som: Option<u32>,
     /// Texturas emprestadas ao codificador, que as devolve quando termina.
     amostras: IMFVideoSampleAllocatorEx,
     tamanho: [u32; 2],
 }
 
 impl Arquivo {
-    fn novo(placa: &Placa, tamanho: [u32; 2], caminho: &Path, pela_placa: bool) -> Resultado<Self> {
+    fn novo(
+        placa: &Placa,
+        tamanho: [u32; 2],
+        caminho: &Path,
+        pela_placa: bool,
+        com_som: bool,
+    ) -> Resultado<Self> {
         let saida = reduzir(tamanho);
         let taxa = (u64::from(saida[0]) * u64::from(saida[1]) * QUADROS * 12 / 100)
             .clamp(2_000_000, 50_000_000) as u32;
@@ -299,6 +315,17 @@ impl Arquivo {
             let bruto = formato(&MFVideoFormat_ARGB32, tamanho)?;
             escritor.SetInputMediaType(trilha, &bruto, None)?;
 
+            let trilha_do_som = if com_som {
+                let aac = formato_do_som(&MFAudioFormat_AAC, 24_000)?;
+                let trilha = escritor.AddStream(&aac)?;
+                let bruto = formato_do_som(&MFAudioFormat_PCM, TAXA * 4)?;
+                bruto.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 4)?;
+                escritor.SetInputMediaType(trilha, &bruto, None)?;
+                Some(trilha)
+            } else {
+                None
+            };
+
             let mut p = std::ptr::null_mut();
             MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocatorEx::IID, &mut p)?;
             let amostras = IMFVideoSampleAllocatorEx::from_raw(p);
@@ -313,9 +340,38 @@ impl Arquivo {
             Ok(Self {
                 escritor,
                 trilha,
+                trilha_do_som,
                 amostras,
                 tamanho,
             })
+        }
+    }
+
+    /// Com `tudo`, vai até o instante atual; é para o fim do vídeo.
+    fn escrever_som(&self, som: &mut Option<Som>, tudo: bool) -> Resultado<()> {
+        let (Some(som), Some(trilha)) = (som, self.trilha_do_som) else {
+            return Ok(());
+        };
+        let tempo = |n: u64| (n * 10_000_000 / u64::from(TAXA)) as i64;
+        let de = som.entregues;
+        let dados = som.ler(tudo);
+        if dados.is_empty() {
+            return Ok(());
+        }
+        let bytes = size_of_val(dados.as_slice());
+        // SAFETY: a memória recebe exatamente os `bytes` com que foi criada, entre travar e destravar.
+        unsafe {
+            let memoria = MFCreateMemoryBuffer(bytes as u32)?;
+            let mut p = std::ptr::null_mut();
+            memoria.Lock(&mut p, None, None)?;
+            std::ptr::copy_nonoverlapping(dados.as_ptr(), p.cast::<Amostra>(), dados.len());
+            memoria.Unlock()?;
+            memoria.SetCurrentLength(bytes as u32)?;
+            let amostra = MFCreateSample()?;
+            amostra.AddBuffer(&memoria)?;
+            amostra.SetSampleTime(tempo(de))?;
+            amostra.SetSampleDuration(tempo(som.entregues) - tempo(de))?;
+            Ok(self.escritor.WriteSample(trilha, &amostra)?)
         }
     }
 
@@ -381,6 +437,23 @@ fn formato(tipo: &windows::core::GUID, [l, a]: [u32; 2]) -> windows::core::Resul
     }
 }
 
+fn formato_do_som(
+    tipo: &windows::core::GUID,
+    bytes_por_segundo: u32,
+) -> windows::core::Result<IMFMediaType> {
+    // SAFETY: só preenche o tipo recém-criado.
+    unsafe {
+        let f = MFCreateMediaType()?;
+        f.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+        f.SetGUID(&MF_MT_SUBTYPE, tipo)?;
+        f.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
+        f.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, TAXA)?;
+        f.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
+        f.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, bytes_por_segundo)?;
+        Ok(f)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -412,8 +485,15 @@ mod tests {
         let parar = AtomicBool::new(false);
         let destino = std::path::PathBuf::from(std::env::var("SIDECROP_VIDEO").unwrap());
         std::thread::scope(|s| {
-            let g =
-                s.spawn(|| gravar([v[0], v[1], v[2], v[3]], &destino, &parar, &OnceLock::new()));
+            let g = s.spawn(|| {
+                gravar(
+                    [v[0], v[1], v[2], v[3]],
+                    &destino,
+                    &parar,
+                    &OnceLock::new(),
+                    true,
+                )
+            });
             std::thread::sleep(Duration::from_secs(v[4] as u64));
             parar.store(true, Ordering::Relaxed);
             g.join().unwrap().unwrap();

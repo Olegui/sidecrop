@@ -1,7 +1,10 @@
-//! Última cor e espessura usadas e idioma escolhido. É só conveniência: se falhar, vale o padrão.
+//! Última cor e espessura usadas e o que foi escolhido em Opções. Se a leitura falhar, vale o padrão.
 
 use std::fs;
 use std::path::PathBuf;
+
+#[cfg(windows)]
+use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 
 use crate::idioma;
 use crate::marcas::{CORES, Estilo, TRACOS};
@@ -9,6 +12,10 @@ use crate::marcas::{CORES, Estilo, TRACOS};
 const ESTILO: &str = "estilo.txt";
 /// O instalador também escreve este.
 const IDIOMA: &str = "idioma.txt";
+#[cfg(windows)]
+const ATALHOS: &str = "atalhos.txt";
+#[cfg(windows)]
+const SOM: &str = "som.txt";
 const PADRAO: Estilo = Estilo { cor: 0, traco: 1 };
 
 fn arquivo(nome: &str) -> Option<PathBuf> {
@@ -45,6 +52,39 @@ pub fn guardar_idioma(codigo: &str) {
     gravar(IDIOMA, codigo);
 }
 
+/// O do print e o do vídeo.
+#[cfg(windows)]
+pub fn atalhos() -> [HotKey; 2] {
+    ler_atalhos(&abrir(ATALHOS).unwrap_or_default())
+}
+
+#[cfg(windows)]
+pub fn guardar_atalhos([print, video]: [HotKey; 2]) {
+    gravar(ATALHOS, &format!("{print}\n{video}\n"));
+}
+
+/// Se os vídeos levam o som do computador.
+#[cfg(windows)]
+pub fn som() -> bool {
+    abrir(SOM).is_none_or(|t| t.trim() != "0")
+}
+
+#[cfg(windows)]
+pub fn guardar_som(sim: bool) {
+    gravar(SOM, if sim { "1" } else { "0" });
+}
+
+#[cfg(windows)]
+fn ler_atalhos(texto: &str) -> [HotKey; 2] {
+    let mut linhas = texto.lines();
+    [None, Some(Modifiers::SHIFT)].map(|m| {
+        linhas
+            .next()
+            .and_then(|l| l.parse().ok())
+            .unwrap_or(HotKey::new(m, Code::PrintScreen))
+    })
+}
+
 fn abrir(nome: &str) -> Option<String> {
     fs::read_to_string(arquivo(nome)?).ok()
 }
@@ -71,6 +111,19 @@ mod tests {
     #[test]
     fn le_o_que_foi_guardado() {
         assert_eq!(ler("3 2\n"), Some(Estilo { cor: 3, traco: 2 }));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn atalhos_voltam_iguais_e_os_ilegiveis_viram_o_padrao() {
+        let padrao = ler_atalhos("");
+        assert_eq!(
+            padrao.map(|a| a.to_string()),
+            ["PrintScreen", "shift+PrintScreen"]
+        );
+        let outro = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyG);
+        assert_eq!(ler_atalhos(&format!("{outro}\nF9\n"))[0], outro);
+        assert_eq!(ler_atalhos("???\nshift+PrintScreen"), padrao);
     }
 
     #[test]

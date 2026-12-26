@@ -4,18 +4,23 @@
 
 Print de tela com marcações para Windows, macOS e Linux, e gravação de vídeo no Windows. As ferramentas não cobrem a área
 selecionada: a barra fica do lado de fora. Só quando não há espaço, como em tela cheia, ela fica por
-cima; aí dá para arrastá-la, e ela nunca sai na imagem.
+cima. Dá para arrastá-la para outro lugar, e ela nunca sai na imagem.
 
 ## Uso
 
 No Windows, abra o programa uma vez: ele fica na bandeja e o PrintScreen abre a seleção em todos
 os monitores. Para fechar, clique no ícone da bandeja e escolha "Sair".
-No mesmo menu, "Abrir com o Windows" liga e desliga a abertura automática.
+
+### Opções (só no Windows)
+
+"Opções", no menu da bandeja, troca os atalhos do print e do vídeo, liga e desliga o som dos vídeos e a
+abertura com o Windows, e muda o idioma. Para trocar um atalho, clique nele e aperte as teclas novas; Esc
+desiste. Letras, números e teclas como Home precisam de Ctrl ou Alt.
 
 ### Idiomas
 
 Inglês, português, espanhol, francês, alemão, italiano, russo, chinês simplificado e japonês. O programa
-segue o idioma do sistema; no Windows, dá para escolher outro no instalador ou em "Idioma", no menu da
+segue o idioma do sistema; no Windows, dá para escolher outro no instalador ou em "Opções", no menu da
 bandeja. Os textos ficam em `src/idioma.rs` (programa) e `instalador.nsi` (instalador).
 
 No Linux e no macOS, cada execução abre a seleção (veja "Atalho de teclado").
@@ -57,8 +62,11 @@ No macOS, use Cmd no lugar de Ctrl.
 Shift+PrintScreen, ou "Gravar vídeo" no menu da bandeja, abre a mesma seleção; Enter ou "Gravar" começa.
 Durante a gravação ficam na tela um contorno e uma barra com o tempo, que não saem no vídeo. Para terminar,
 clique em "Parar" ou aperte Shift+PrintScreen de novo. O arquivo vai para `Vídeos\Sidecrop`, em MP4 (H.264)
-a 30 quadros por segundo, com o cursor do mouse e sem som. O PrintScreen continua funcionando.
+a 30 quadros por segundo, com o cursor do mouse e o som do computador (AAC). O PrintScreen continua funcionando.
 
+A barra pode ser arrastada para qualquer monitor, e fica mais transparente depois de 2 segundos sem o mouse.
+
+- O microfone não é gravado.
 - A área mínima é de 160 × 100, e uma menor é ampliada. Se a seleção pega dois monitores, grava só a parte
   do que tem a maior área.
 - Termine a gravação antes de atualizar ou remover o programa: o instalador fecha tudo, e o vídeo se perde.
@@ -92,7 +100,7 @@ No macOS, autorize o programa em Ajustes > Privacidade e Segurança > Gravação
 
 ## Atalho de teclado
 
-- **Windows:** PrintScreen, enquanto o programa estiver na bandeja. Se a Ferramenta de Captura abrir no
+- **Windows:** PrintScreen, ou o que for escolhido em "Opções", enquanto o programa estiver na bandeja. Se a Ferramenta de Captura abrir no
   lugar, desligue o uso da tecla em Configurações > Acessibilidade > Teclado.
 - **Linux:** configurações de teclado do GNOME, KDE etc. > atalho personalizado para o executável.
 - **macOS:** app Atalhos > "Executar script de shell" > adicionar atalho de teclado.
@@ -108,6 +116,8 @@ No Windows, `sidecrop --capturar` abre a seleção uma única vez, sem ficar na 
 - macOS e Linux ainda não foram testados.
 
 ## Créditos
+
+Criado por Assan Tech: [assantech.com.br](https://assantech.com.br).
 
 Ícones da barra: [MingCute](https://www.mingcute.com), licença Apache 2.0 (`assets/mingcute-LICENSE`).
 Fonte da barra: [Inter](https://rsms.me/inter/), licença SIL OFL 1.1 (`assets/inter-LICENSE`).

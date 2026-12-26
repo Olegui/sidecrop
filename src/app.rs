@@ -98,7 +98,7 @@ pub struct App<'a> {
     ativa: usize,
     /// Tela em que o mouse passou por último.
     sob_mouse: Option<usize>,
-    /// Quanto a barra foi arrastada quando está por cima da seleção.
+    /// Quanto a barra foi arrastada a partir do lugar dela.
     desvio: Vec2,
     /// Tamanho da barra, atualizado a cada quadro.
     barra: Vec2,
@@ -256,8 +256,8 @@ impl<'a> App<'a> {
         TSTransform::new(t.janela.min - (t.area.min * escala), escala)
     }
 
-    /// Tela e lugar da barra, e se ela cobre a seleção por falta de espaço fora.
-    fn lugar_da_barra(&self, sel: Rect) -> (usize, Rect, bool) {
+    /// Tela e lugar da barra, antes de o usuário a arrastar.
+    fn lugar_da_barra(&self, sel: Rect) -> (usize, Rect) {
         let ativa = if sobrepoe(self.telas[self.ativa].area, sel) {
             self.ativa
         } else {
@@ -270,15 +270,11 @@ impl<'a> App<'a> {
             .chain((0..self.telas.len()).filter(|&i| sobrepoe(self.telas[i].area, sel)))
             .find_map(|i| {
                 let (sel, janela) = na(i);
-                Some((i, lugar_da_barra(sel, janela, self.barra)?, false))
+                Some((i, lugar_da_barra(sel, janela, self.barra)?))
             })
             .unwrap_or_else(|| {
                 let (sel, janela) = na(ativa);
-                (
-                    ativa,
-                    barra_dentro(sel, janela, self.barra, self.desvio),
-                    true,
-                )
+                (ativa, barra_dentro(sel, janela, self.barra))
             })
     }
 
@@ -351,7 +347,7 @@ impl<'a> App<'a> {
         );
 
         self.mostrar_marcas(i, ui, sel, para_janela);
-        let (tela_da_barra, lugar, solta) = self.lugar_da_barra(na_mesa);
+        let (tela_da_barra, lugar) = self.lugar_da_barra(na_mesa);
         if self.gesto.is_none()
             && tela_da_barra == i
             && let Some([_, _, w, h]) = self.pixels(na_mesa)
@@ -363,14 +359,12 @@ impl<'a> App<'a> {
                 estilo: self.estilo,
                 cores_abertas: self.cores_abertas,
                 video: self.video,
-                solta,
                 acao: &mut acao,
             }
-            .mostrar(ui, lugar);
-            if solta {
+            .mostrar(ui, mover(lugar, self.desvio, tela));
+            if arrasto != Vec2::ZERO {
                 // Guarda só o que a barra andou de fato, sem acumular além da beirada.
-                let em = |d| barra_dentro(sel, tela, self.barra, d).min;
-                self.desvio = em(self.desvio + arrasto) - em(Vec2::ZERO);
+                self.desvio = mover(lugar, self.desvio + arrasto, tela).min - lugar.min;
             }
             if let Some(a) = acao {
                 self.executar(a, ui);
@@ -913,28 +907,11 @@ impl<'a> App<'a> {
     }
 
     fn confirmar_descarte(&mut self, ui: &Ui) {
-        let moldura = Frame::popup(ui.style()).inner_margin(20.0);
-        Modal::new(Id::unique("descartar"))
-            .frame(moldura)
-            .show(ui.ctx(), |ui| {
-                ui.set_width(300.0);
-                ui.heading(t().descartar_titulo);
-                ui.add_space(6.0);
-                ui.label(t().descartar_texto);
-                ui.add_space(14.0);
-                ui.horizontal(|ui| {
-                    let descartar = ui.button(t().descartar);
-                    if ui.memory(|m| m.focused().is_none()) {
-                        descartar.request_focus();
-                    }
-                    if descartar.clicked() {
-                        self.fechar(ui);
-                    }
-                    if ui.button(t().continuar).clicked() {
-                        self.confirmando = false;
-                    }
-                });
-            });
+        match perguntar_descarte(ui, t().descartar_titulo, t().descartar_texto) {
+            Some(true) => self.fechar(ui),
+            Some(false) => self.confirmando = false,
+            None => {}
+        }
     }
 
     fn fechar(&mut self, ui: &Ui) {
@@ -1032,6 +1009,34 @@ impl eframe::App for App<'_> {
         #[cfg(windows)]
         self.voltar_a_esperar(ui);
     }
+}
+
+/// Devolve se é para descartar, quando o usuário responde.
+pub fn perguntar_descarte(ui: &Ui, titulo: &str, texto: &str) -> Option<bool> {
+    let moldura = Frame::popup(ui.style()).inner_margin(20.0);
+    let mut resposta = None;
+    Modal::new(Id::unique("descartar"))
+        .frame(moldura)
+        .show(ui.ctx(), |ui| {
+            ui.set_width(300.0);
+            ui.heading(titulo);
+            ui.add_space(6.0);
+            ui.label(texto);
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                let descartar = ui.button(t().descartar);
+                if ui.memory(|m| m.focused().is_none()) {
+                    descartar.request_focus();
+                }
+                if descartar.clicked() {
+                    resposta = Some(true);
+                }
+                if ui.button(t().continuar).clicked() {
+                    resposta = Some(false);
+                }
+            });
+        });
+    resposta
 }
 
 fn id_da_janela(i: usize) -> ViewportId {

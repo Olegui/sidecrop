@@ -30,7 +30,7 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows_sys::Win32::UI::Shell::{FOLDERID_Videos, SHGetKnownFolderPath};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -39,10 +39,16 @@ use xcap::image::{Rgba, RgbaImage};
 
 use crate::idioma::t;
 use crate::marcas::CORES;
-use crate::{barra, gravacao, selecao, video};
+use crate::{barra, gravacao, preferencias, selecao, video};
 
 /// Existe enquanto há uma gravação; sinalizado, ela termina.
 const EVENTO: PCWSTR = w!("Sidecrop.gravando");
+
+/// Depois deste tempo sem o mouse, a barra fica mais discreta.
+const DESCANSO: Duration = Duration::from_secs(2);
+const TRANSICAO: Duration = Duration::from_millis(600);
+/// De 0 a 255.
+const DISCRETA: u8 = 165;
 
 static PARAR: AtomicBool = AtomicBool::new(false);
 static TERMINOU: AtomicBool = AtomicBool::new(false);
@@ -53,6 +59,9 @@ thread_local! {
     static MOUSE: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
     /// O botão, em pixels da barra; pelo resto dela dá para arrastar.
     static BOTAO: Cell<Rect> = const { Cell::new(Rect::NOTHING) };
+    static SOB_O_MOUSE: Cell<bool> = const { Cell::new(false) };
+    /// Durante um arraste, a distância do canto da barra ao mouse.
+    static ARRASTE: Cell<Option<Vec2>> = const { Cell::new(None) };
 }
 
 /// Encerra a gravação em andamento; devolve se havia uma.
@@ -87,8 +96,9 @@ pub fn executar(area: [i32; 4]) -> Result<(), Box<dyn Error>> {
     let contorno = contorno(area, tela)?;
 
     let destino = caminho.clone();
+    let com_som = preferencias::som();
     let gravador = std::thread::spawn(move || {
-        let r = video::gravar(area, &destino, &PARAR, &INICIO);
+        let r = video::gravar(area, &destino, &PARAR, &INICIO, com_som);
         TERMINOU.store(true, Ordering::Release);
         r
     });
@@ -121,7 +131,7 @@ fn esperar(evento: HANDLE, mut barra: Barra, contorno: HWND) {
             }
             let agora = INICIO.get().map_or(0, |i| i.elapsed().as_secs());
             let mouse = MOUSE.take();
-            if segundo != Some(agora) || !mouse.is_empty() {
+            if barra.esmaecer() || segundo != Some(agora) || !mouse.is_empty() {
                 segundo = Some(agora);
                 if barra.pintar(agora, mouse) {
                     PARAR.store(true, Ordering::Relaxed);
@@ -141,6 +151,9 @@ struct Barra {
     tamanho: Vec2,
     /// Pixels por ponto.
     escala: f32,
+    /// Última vez com o mouse em cima.
+    uso: Instant,
+    opacidade: u8,
 }
 
 impl Barra {
@@ -154,12 +167,14 @@ impl Barra {
             tamanho: Vec2::ZERO,
             // SAFETY: a janela acabou de ser criada, já no monitor da área.
             escala: unsafe { GetDpiForWindow(janela) } as f32 / 96.0,
+            uso: Instant::now(),
+            opacidade: 255,
         };
         // As fontes só existem dentro de um quadro; este também deixa o botão no lugar.
         barra.pintar(0, Vec::new());
         let t = (barra.tamanho * barra.escala).ceil();
         let lugar = selecao::lugar_da_barra(area, tela, t)
-            .unwrap_or_else(|| selecao::barra_dentro(area, tela, t, Vec2::ZERO));
+            .unwrap_or_else(|| selecao::barra_dentro(area, tela, t));
         // SAFETY: a janela é desta thread.
         unsafe {
             SetWindowPos(
@@ -175,8 +190,26 @@ impl Barra {
         Ok(barra)
     }
 
+    /// Atualiza a opacidade e devolve se ela mudou.
+    fn esmaecer(&mut self) -> bool {
+        if SOB_O_MOUSE.get() {
+            self.uso = Instant::now();
+        }
+        let antes = std::mem::replace(&mut self.opacidade, opacidade(self.uso.elapsed()));
+        if antes == self.opacidade {
+            return false;
+        }
+        let parada = matches!(self.opacidade, DISCRETA | 255);
+        // SAFETY: só troca o intervalo do temporizador desta janela.
+        unsafe { SetTimer(self.janela, 1, if parada { 100 } else { 16 }, None) };
+        true
+    }
+
     /// Devolve se o botão de parar foi clicado.
     fn pintar(&mut self, segundos: u64, mouse: Vec<Event>) -> bool {
+        // Muda se a barra foi arrastada para um monitor com outra escala.
+        // SAFETY: a janela é desta thread.
+        self.escala = unsafe { GetDpiForWindow(self.janela) } as f32 / 96.0;
         let mut entrada = RawInput {
             events: mouse,
             ..Default::default()
@@ -201,7 +234,7 @@ impl Barra {
             self.escala,
             &mut imagem,
         );
-        mostrar(self.janela, imagem);
+        mostrar(self.janela, imagem, self.opacidade);
         let Some(botao) = botao else { return false };
         BOTAO.set(botao.rect * self.escala);
         botao.clicked()
@@ -209,7 +242,7 @@ impl Barra {
 }
 
 /// Troca o conteúdo da janela pela imagem, com transparência.
-fn mostrar(janela: HWND, imagem: RgbaImage) {
+fn mostrar(janela: HWND, imagem: RgbaImage, opacidade: u8) {
     let (largura, altura) = (imagem.width() as i32, imagem.height() as i32);
     let mut pixels = imagem.into_raw();
     for p in pixels.as_chunks_mut::<4>().0 {
@@ -231,7 +264,7 @@ fn mostrar(janela: HWND, imagem: RgbaImage) {
     let mistura = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as u8,
         BlendFlags: 0,
-        SourceConstantAlpha: 255,
+        SourceConstantAlpha: opacidade,
         AlphaFormat: AC_SRC_ALPHA as u8,
     };
     // SAFETY: o bitmap tem exatamente o tamanho de `pixels`, e tudo que é criado aqui é liberado aqui.
@@ -310,7 +343,6 @@ fn janela(
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(receber),
             hInstance: programa,
-            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
             hbrBackground: fundo,
             lpszClassName: classe,
             ..Default::default()
@@ -351,18 +383,19 @@ unsafe extern "system" fn receber(janela: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         modifiers: Modifiers::NONE,
     };
     let evento = match msg {
-        WM_NCHITTEST => {
-            let mut r = RECT::default();
-            // SAFETY: a janela existe, e `r` é local.
-            unsafe { GetWindowRect(janela, &mut r) };
-            let dentro = ponto - vec2(r.left as f32, r.top as f32);
-            return if BOTAO.get().contains(dentro) {
-                HTCLIENT as LRESULT
-            } else {
-                HTCAPTION as LRESULT
-            };
-        }
         WM_MOUSEMOVE => {
+            if let Some(distancia) = ARRASTE.get() {
+                arrastar(janela, distancia);
+                return 0;
+            }
+            SOB_O_MOUSE.set(true);
+            let cursor = if BOTAO.get().contains(ponto) {
+                IDC_ARROW
+            } else {
+                IDC_SIZEALL
+            };
+            // SAFETY: os cursores são do sistema.
+            unsafe { SetCursor(LoadCursorW(null_mut(), cursor)) };
             let mut aviso = TRACKMOUSEEVENT {
                 cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
                 dwFlags: TME_LEAVE,
@@ -373,9 +406,32 @@ unsafe extern "system" fn receber(janela: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             unsafe { TrackMouseEvent(&mut aviso) };
             Event::PointerMoved(ponto / escala())
         }
-        windows_sys::Win32::UI::Controls::WM_MOUSELEAVE => Event::PointerGone,
-        WM_LBUTTONDOWN => clique(true),
-        WM_LBUTTONUP => clique(false),
+        windows_sys::Win32::UI::Controls::WM_MOUSELEAVE => {
+            SOB_O_MOUSE.set(false);
+            Event::PointerGone
+        }
+        WM_LBUTTONDOWN => {
+            // SAFETY: a janela é desta thread; assim o mouse continua nela mesmo que saia de cima.
+            unsafe { SetCapture(janela) };
+            if !BOTAO.get().contains(ponto) {
+                ARRASTE.set(Some(ponto.to_vec2()));
+                return 0;
+            }
+            clique(true)
+        }
+        WM_LBUTTONUP => {
+            let arrastava = ARRASTE.take().is_some();
+            // SAFETY: só devolve o mouse.
+            unsafe { ReleaseCapture() };
+            if arrastava {
+                return 0;
+            }
+            clique(false)
+        }
+        WM_CAPTURECHANGED => {
+            ARRASTE.set(None);
+            return 0;
+        }
         WM_CLOSE => {
             PARAR.store(true, Ordering::Relaxed);
             return 0;
@@ -394,6 +450,44 @@ unsafe extern "system" fn receber(janela: HWND, msg: u32, w: WPARAM, l: LPARAM) 
     };
     MOUSE.with_borrow_mut(|m| m.push(evento));
     0
+}
+
+/// Leva a barra com o mouse, sem sair do monitor em que ele está.
+fn arrastar(janela: HWND, distancia: Vec2) {
+    let (mut mouse, mut r) = (POINT::default(), RECT::default());
+    // SAFETY: a janela existe, e os ponteiros são locais.
+    unsafe {
+        GetCursorPos(&mut mouse);
+        GetWindowRect(janela, &mut r);
+    }
+    let Ok((_, tela)) = video::monitor_em([mouse.x, mouse.y]) else {
+        return;
+    };
+    let tamanho = vec2((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    let canto = pos2(mouse.x as f32, mouse.y as f32) - distancia;
+    let lugar = selecao::mover(
+        Rect::from_min_size(canto, tamanho),
+        Vec2::ZERO,
+        em_rect(tela),
+    );
+    // SAFETY: a janela é desta thread.
+    unsafe {
+        SetWindowPos(
+            janela,
+            null_mut(),
+            lugar.min.x as i32,
+            lugar.min.y as i32,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// A opacidade da barra depois desse tempo sem o mouse.
+fn opacidade(sem_uso: Duration) -> u8 {
+    let andou = sem_uso.saturating_sub(DESCANSO).as_secs_f32() / TRANSICAO.as_secs_f32();
+    255 - (f32::from(255 - DISCRETA) * andou.min(1.0)).round() as u8
 }
 
 /// `Vídeos\Sidecrop`, onde quer que o usuário tenha posto a pasta Vídeos.
@@ -416,4 +510,19 @@ fn pasta() -> Result<PathBuf, Box<dyn Error>> {
 
 fn em_rect([x, y, l, a]: [i32; 4]) -> Rect {
     Rect::from_min_size(pos2(x as f32, y as f32), vec2(l as f32, a as f32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn barra_so_fica_discreta_depois_do_descanso() {
+        let em = |ms| opacidade(Duration::from_millis(ms));
+        assert_eq!(
+            [em(0), em(2000), em(2600), em(60_000)],
+            [255, 255, DISCRETA, DISCRETA]
+        );
+        assert!((DISCRETA + 1..255).contains(&em(2300)));
+    }
 }

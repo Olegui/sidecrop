@@ -1,116 +1,136 @@
-//! Modo residente (só no Windows): ícone na bandeja e PrintScreen abrindo a seleção.
+//! Modo residente (só no Windows): ícone na bandeja e os atalhos que abrem a seleção.
 
 use std::error::Error;
 use std::io::Write;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use global_hotkey::{
-    GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
-    hotkey::{Code, HotKey, Modifiers},
-};
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
 use tray_icon::{
     Icon, TrayIconBuilder,
-    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, Submenu},
+    menu::{Menu, MenuEvent, MenuItem},
 };
 use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError};
-use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, MSG, SM_CXSMICON,
+    AllowSetForegroundWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, MSG,
+    PostThreadMessageW, SM_CXSMICON, WM_APP,
 };
 
-use crate::idioma::{self, IDIOMAS, t};
-use crate::{espera, inicializacao, painel};
+use crate::idioma::{self, t};
+use crate::{espera, opcoes, painel, preferencias};
 
 /// Argumento do processo que fica em espera; só o residente usa.
 pub const ESPERAR: &str = "--esperar";
+
+static OPCOES_ABERTAS: AtomicBool = AtomicBool::new(false);
+/// A janela de opções fechou, e o que foi salvo ainda não foi relido.
+static OPCOES_FECHARAM: AtomicBool = AtomicBool::new(false);
 
 pub fn executar() -> Result<(), Box<dyn Error>> {
     if ja_aberto() {
         return Ok(());
     }
     let teclas = GlobalHotKeyManager::new()?;
-    teclas
-        .register(HotKey::new(None, Code::PrintScreen))
-        .map_err(|_| t().erro_tecla)?;
-    let tecla_video = HotKey::new(Some(Modifiers::SHIFT), Code::PrintScreen);
-    if teclas.register(tecla_video).is_err() {
-        // O print funciona do mesmo jeito, e o vídeo continua no menu.
-        crate::erro(t().erro_tecla_video);
-    }
-
-    let capturar = MenuItem::new(t().capturar, true, None);
-    let gravar = MenuItem::new(t().gravar_tela, true, None);
-    let iniciar = CheckMenuItem::new(
-        t().abrir_com_windows,
-        true,
-        inicializacao::ligada(inicializacao::NOME),
-        None,
-    );
-    let idiomas = Submenu::new(t().idioma, true);
-    let opcoes: Vec<_> = IDIOMAS
-        .iter()
-        .enumerate()
-        .map(|(i, l)| CheckMenuItem::new(l.nome, true, i == idioma::atual(), None))
-        .collect();
-    for o in &opcoes {
-        idiomas.append(o)?;
-    }
-    let sair = MenuItem::new(t().sair, true, None);
+    let mut atalhos = preferencias::atalhos();
+    let capturar = MenuItem::new("", true, None);
+    let gravar = MenuItem::new("", true, None);
+    let opcoes = MenuItem::new("", true, None);
+    let sair = MenuItem::new("", true, None);
+    let escrever = |atalhos: [HotKey; 2]| {
+        let t = t();
+        let com = |nome, a| format!("{nome} ({})", opcoes::escrever(a));
+        capturar.set_text(com(t.capturar, atalhos[0]));
+        gravar.set_text(com(t.gravar_tela, atalhos[1]));
+        opcoes.set_text(t.opcoes);
+        sair.set_text(t.sair);
+    };
+    escrever(atalhos);
     let _bandeja = TrayIconBuilder::new()
         .with_tooltip("Sidecrop")
         .with_icon(icone()?)
         .with_menu(Box::new(Menu::with_items(&[
-            &capturar, &gravar, &iniciar, &idiomas, &sair,
+            &capturar, &gravar, &opcoes, &sair,
         ])?))
         .build()?;
 
     let mut captura = preparar()?;
+    registrar(&teclas, atalhos);
     let mut msg = MSG::default();
     // SAFETY: `msg` é válido durante todo o laço e só é usado nesta thread.
     while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
         unsafe { DispatchMessageW(&msg) };
         while let Ok(e) = GlobalHotKeyEvent::receiver().try_recv() {
-            if e.state == HotKeyState::Pressed {
-                if e.id == tecla_video.id() {
-                    abrir_video(&mut captura)?;
-                } else {
-                    abrir(&mut captura, "")?;
-                }
+            if e.state != HotKeyState::Pressed || opcoes::escolhendo() {
+                continue;
+            }
+            if e.id == atalhos[1].id() {
+                abrir_video(&mut captura)?;
+            } else {
+                abrir(&mut captura, "")?;
             }
         }
         while let Ok(e) = MenuEvent::receiver().try_recv() {
             if e.id == *sair.id() {
                 return Ok(());
+            } else if e.id == *opcoes.id() {
+                abrir_opcoes()?;
+            } else if e.id == *gravar.id() {
+                abrir_video(&mut captura)?;
+            } else {
+                abrir(&mut captura, "")?;
             }
-            if e.id == *iniciar.id() {
-                let ligar = !inicializacao::ligada(inicializacao::NOME);
-                if let Err(e) = inicializacao::definir(inicializacao::NOME, ligar) {
-                    crate::erro(&format!("{}\n{e}", t().erro_abrir_com_windows));
-                }
-                iniciar.set_checked(inicializacao::ligada(inicializacao::NOME));
-                continue;
-            }
-            if let Some(i) = opcoes.iter().position(|o| e.id == *o.id()) {
-                idioma::definir(i);
-                for (j, o) in opcoes.iter().enumerate() {
-                    o.set_checked(j == i);
-                }
-                capturar.set_text(t().capturar);
-                gravar.set_text(t().gravar_tela);
-                iniciar.set_text(t().abrir_com_windows);
-                idiomas.set_text(t().idioma);
-                sair.set_text(t().sair);
+        }
+        if OPCOES_FECHARAM.swap(false, Ordering::AcqRel) {
+            let antes = (idioma::atual(), atalhos);
+            idioma::iniciar();
+            atalhos = preferencias::atalhos();
+            escrever(atalhos);
+            if idioma::atual() != antes.0 {
                 // O processo em espera nasce com um idioma só; o antigo sai sozinho, sem perder um print aberto.
                 captura = preparar()?;
-                continue;
             }
-            if e.id == *gravar.id() {
-                abrir_video(&mut captura)?;
-                continue;
+            if atalhos != antes.1 {
+                for a in antes.1 {
+                    // Falha se ele já não tinha sido registrado.
+                    let _ = teclas.unregister(a);
+                }
+                registrar(&teclas, atalhos);
             }
-            abrir(&mut captura, "")?;
         }
     }
+    Ok(())
+}
+
+/// Sem um dos atalhos o resto funciona, e o menu da bandeja continua servindo.
+fn registrar(teclas: &GlobalHotKeyManager, atalhos: [HotKey; 2]) {
+    let recusados = atalhos.map(|a| teclas.register(a).is_err().then_some(a));
+    for a in recusados.into_iter().flatten() {
+        crate::erro(&t().erro_tecla.replace("{}", &opcoes::escrever(a)));
+    }
+}
+
+fn abrir_opcoes() -> std::io::Result<()> {
+    if OPCOES_ABERTAS.swap(true, Ordering::AcqRel) {
+        opcoes::mostrar();
+        return Ok(());
+    }
+    let mut janela = Command::new(std::env::current_exe()?)
+        .arg(crate::OPCOES)
+        .spawn()?;
+    // SAFETY: só autoriza o outro processo a vir para a frente e lê o número desta thread.
+    let thread = unsafe {
+        AllowSetForegroundWindow(janela.id());
+        GetCurrentThreadId()
+    };
+    std::thread::spawn(move || {
+        let _ = janela.wait();
+        OPCOES_ABERTAS.store(false, Ordering::Release);
+        OPCOES_FECHARAM.store(true, Ordering::Release);
+        // Acorda o laço de mensagens. Se um menu aberto a engolir, o próximo evento da bandeja faz o mesmo.
+        // SAFETY: a thread é a principal, que vive tanto quanto o processo.
+        unsafe { PostThreadMessageW(thread, WM_APP, 0, 0) };
+    });
     Ok(())
 }
 

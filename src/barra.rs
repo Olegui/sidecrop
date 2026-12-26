@@ -10,51 +10,53 @@ use eframe::egui::{
 };
 
 use crate::app::{Acao, Ferramenta};
-use crate::idioma::t;
+use crate::idioma::{Textos, t};
 use crate::marcas::{CORES, Estilo};
 
 const MARGEM: Vec2 = Vec2::splat(6.0);
 const ESPACO: f32 = 2.0;
-const BOTAO: f32 = 32.0;
+pub const BOTAO: f32 = 32.0;
 /// Espaço de cada lado do texto de um botão.
-const FOLGA: f32 = 12.0;
+pub const FOLGA: f32 = 12.0;
 const DIVISORIA: f32 = 13.0;
 const CANTO: f32 = 6.0;
-const FUNDO: Color32 = Color32::from_gray(28);
+pub const FUNDO: Color32 = Color32::from_gray(28);
 /// Separa a barra de um print escuro.
-const BORDA: Color32 = Color32::from_gray(70);
-const CLARO: Color32 = Color32::from_gray(235);
+pub const BORDA: Color32 = Color32::from_gray(70);
+pub const CLARO: Color32 = Color32::from_gray(235);
 
 /// Fundo, fundo com o mouse em cima e desenho de um botão.
-type Tom = [Color32; 3];
-const NEUTRO: Tom = [FUNDO, Color32::from_gray(52), Color32::from_gray(205)];
+pub type Tom = [Color32; 3];
+pub const NEUTRO: Tom = [FUNDO, Color32::from_gray(52), Color32::from_gray(205)];
 const ATIVO: Tom = [
     Color32::from_gray(80),
     Color32::from_gray(88),
     Color32::WHITE,
 ];
 /// Só na ação principal de cada barra.
-const PRINCIPAL: Tom = [CLARO, Color32::WHITE, FUNDO];
+pub const PRINCIPAL: Tom = [CLARO, Color32::WHITE, FUNDO];
 
 /// A largura acompanha os textos do idioma em uso.
 pub fn tamanho(ctx: &Context, video: bool) -> Vec2 {
     let t = t();
     if video {
         let botoes = [t.gravar, t.cancelar].map(|s| largura_do_botao(ctx, s));
-        // O rótulo, 1 divisória e 2 textos.
-        let largura = rotulo(ctx, true)
-            + DIVISORIA
+        // A alça, o rótulo, 2 divisórias e 2 textos.
+        let largura = ALCA
+            + rotulo(ctx, true)
+            + 2.0 * DIVISORIA
             + botoes.iter().sum::<f32>()
-            + 3.0 * ESPACO
+            + 5.0 * ESPACO
             + 2.0 * MARGEM.x;
         return vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y);
     }
     let botoes = [t.copiar, t.salvar, t.cancelar].map(|s| largura_do_botao(ctx, s));
-    // O rótulo, 6 ferramentas ou cores, 3 ajustes, 3 textos e 3 divisórias.
-    let itens = 1 + 6 + 3 + 3 + 3;
-    let largura = rotulo(ctx, false)
+    // A alça, o rótulo, 6 ferramentas ou cores, 3 ajustes, 3 textos e 4 divisórias.
+    let itens = 1 + 1 + 6 + 3 + 3 + 4;
+    let largura = ALCA
+        + rotulo(ctx, false)
         + 9.0 * BOTAO
-        + 3.0 * DIVISORIA
+        + 4.0 * DIVISORIA
         + botoes.iter().sum::<f32>()
         + (itens - 1) as f32 * ESPACO
         + 2.0 * MARGEM.x;
@@ -102,27 +104,30 @@ fn largura_do_botao(ctx: &Context, nome: &str) -> f32 {
     largura(ctx, nome.to_owned()) + 2.0 * FOLGA
 }
 
+/// Largura da alça, que mostra que a barra pode ser arrastada.
+const ALCA: f32 = 14.0;
 /// Espaço do tempo na barra da gravação.
-const TEMPO: f32 = 64.0;
+const TEMPO: f32 = 56.0;
 
 pub fn tamanho_da_gravacao(ctx: &Context) -> Vec2 {
-    let largura = TEMPO + ESPACO + largura_do_botao(ctx, t().parar) + 2.0 * MARGEM.x;
+    let largura =
+        ALCA + DIVISORIA + TEMPO + 3.0 * ESPACO + largura_do_botao(ctx, t().parar) + 2.0 * MARGEM.x;
     vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y)
 }
 
 /// A barra que fica na tela durante a gravação; devolve o botão de parar.
 pub fn gravacao(ui: &mut Ui, lugar: Rect, tempo: &str) -> Response {
     moldura(ui, lugar);
-    let dentro = lugar.shrink2(MARGEM);
-    ui.painter().text(
-        pos2(dentro.min.x + TEMPO / 2.0, dentro.center().y),
-        Align2::CENTER_CENTER,
-        tempo,
-        letra(),
-        CLARO,
-    );
-    let botao = dentro.with_min_x(dentro.min.x + TEMPO + ESPACO);
-    ui.scope_builder(UiBuilder::new().max_rect(botao), |ui| {
+    let layout = Layout::left_to_right(Align::Center);
+    let dentro = UiBuilder::new()
+        .max_rect(lugar.shrink2(MARGEM))
+        .layout(layout);
+    ui.scope_builder(dentro, |ui| {
+        ui.spacing_mut().item_spacing.x = ESPACO;
+        alca(ui);
+        let (r, _) = ui.allocate_exact_size(vec2(TEMPO, BOTAO), Sense::hover());
+        ui.painter()
+            .text(r.center(), Align2::CENTER_CENTER, tempo, letra(), CLARO);
         botao_de_texto(ui, t().parar, PRINCIPAL)
     })
     .inner
@@ -153,8 +158,6 @@ pub struct Barra<'a> {
     pub cores_abertas: bool,
     /// Só as medidas, Gravar e Cancelar.
     pub video: bool,
-    /// Está por cima da seleção, então dá para arrastá-la.
-    pub solta: bool,
     pub acao: &'a mut Option<Acao>,
 }
 
@@ -162,20 +165,20 @@ impl Barra<'_> {
     /// Devolve quanto o usuário arrastou a barra.
     pub fn mostrar(mut self, ui: &mut Ui, lugar: Rect) -> Vec2 {
         // Sem isto, clicar na barra começaria uma nova seleção por baixo dela.
-        let mut fundo = ui.interact(lugar, ui.scope_id().with("barra"), Sense::DRAG);
-        if self.solta {
-            fundo = fundo.on_hover_cursor(CursorIcon::Grab);
-        }
+        let fundo = ui
+            .interact(lugar, ui.scope_id().with("barra"), Sense::DRAG)
+            .on_hover_cursor(CursorIcon::Move);
         moldura(ui, lugar);
         let conteudo = lugar.shrink2(MARGEM);
         let layout = Layout::left_to_right(Align::Center);
         ui.scope_builder(UiBuilder::new().max_rect(conteudo).layout(layout), |ui| {
             ui.spacing_mut().item_spacing.x = ESPACO;
+            alca(ui);
             let (rotulo, _) =
                 ui.allocate_exact_size(vec2(rotulo(ui.ctx(), self.video), BOTAO), Sense::hover());
             divisoria(ui);
             // As dicas ficam na própria barra: um balão poderia cobrir a seleção.
-            let mut dica = (self.solta && fundo.hovered()).then(|| t().arraste.to_owned());
+            let mut dica = fundo.hovered().then(|| t().arraste.to_owned());
             let t = t();
             if self.video {
                 self.texto(ui, t.gravar, PRINCIPAL, Acao::Gravar, "Enter", &mut dica);
@@ -203,11 +206,7 @@ impl Barra<'_> {
                 CLARO,
             );
         });
-        if self.solta {
-            fundo.drag_delta()
-        } else {
-            Vec2::ZERO
-        }
+        fundo.drag_delta()
     }
 
     fn ferramentas(&mut self, ui: &mut Ui, dica: &mut Option<String>) {
@@ -319,14 +318,25 @@ const SALVAR_ATALHO: &str = if cfg!(target_os = "macos") {
 /// As fontes do egui, usadas no texto do print, mais a Inter, da barra, e os ícones MingCute. O arquivo
 /// de ícones só tem os glifos usados aqui: para outro, extraia-o da fonte original (pacote npm `mingcute_icon`).
 pub fn fontes() -> FontDefinitions {
+    fontes_de(std::iter::once(t()))
+}
+
+/// Com a escrita de todos esses idiomas; o primeiro tem preferência.
+pub fn fontes_de(idiomas: impl Iterator<Item = &'static Textos>) -> FontDefinitions {
     let mut f = FontDefinitions::default();
     let dados = FontData::from_static(include_bytes!("../assets/mingcute.ttf"));
     f.font_data.insert(FAMILIA.to_owned(), Arc::new(dados));
     f.families
         .insert(FontFamily::Name(FAMILIA.into()), vec![FAMILIA.to_owned()]);
     // Chinês e japonês: a fonte do egui não tem essas letras.
-    if let Some(dados) = t().fonte().and_then(|a| std::fs::read(a).ok()) {
-        let nome = "sistema";
+    for idioma in idiomas {
+        let nome = idioma.codigo;
+        if f.font_data.contains_key(nome) {
+            continue;
+        }
+        let Some(dados) = idioma.fonte().and_then(|a| std::fs::read(a).ok()) else {
+            continue;
+        };
         f.font_data
             .insert(nome.to_owned(), Arc::new(FontData::from_owned(dados)));
         for familia in [FontFamily::Proportional, FontFamily::Monospace] {
@@ -343,7 +353,7 @@ pub fn fontes() -> FontDefinitions {
 }
 
 /// A letra de todos os textos da barra.
-fn letra() -> FontId {
+pub fn letra() -> FontId {
     FontId::new(LETRA, FontFamily::Name(INTER.into()))
 }
 
@@ -361,6 +371,19 @@ fn amostra_de_cor(p: &Painter, r: Rect, cor: Color32) {
         Stroke::new(1.0, Color32::from_gray(150)),
         StrokeKind::Inside,
     );
+}
+
+/// Seis pontos e uma divisória.
+fn alca(ui: &mut Ui) {
+    let (r, _) = ui.allocate_exact_size(vec2(ALCA, BOTAO), Sense::hover());
+    for x in [-2.5, 2.5] {
+        for y in [-5.0, 0.0, 5.0] {
+            let cor = Color32::from_gray(150);
+            ui.painter()
+                .circle_filled(r.center() + vec2(x, y), 1.25, cor);
+        }
+    }
+    divisoria(ui);
 }
 
 fn divisoria(ui: &mut Ui) {
@@ -384,7 +407,7 @@ fn botao(
     resposta
 }
 
-fn botao_de_texto(ui: &mut Ui, nome: &str, tom: Tom) -> Response {
+pub fn botao_de_texto(ui: &mut Ui, nome: &str, tom: Tom) -> Response {
     let tamanho = vec2(largura_do_botao(ui.ctx(), nome), BOTAO);
     let (r, cor) = base(ui, tamanho, tom);
     ui.painter()
@@ -438,7 +461,6 @@ mod tests {
                         estilo: Estilo { cor: 0, traco: 1 },
                         cores_abertas: false,
                         video,
-                        solta: true,
                         acao: &mut acao,
                     }
                     .mostrar(ui, lugar);

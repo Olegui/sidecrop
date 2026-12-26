@@ -164,14 +164,14 @@ pub fn lugar_da_barra(sel: Rect, tela: Rect, barra: Vec2) -> Option<Rect> {
     .find(|r| tela.contains_rect(*r))
 }
 
-/// Para quando não há espaço fora: na parte de baixo da seleção, deslocada pelo que o usuário arrastou.
-pub fn barra_dentro(sel: Rect, tela: Rect, barra: Vec2, desvio: Vec2) -> Rect {
+/// Para quando não há espaço fora: na parte de baixo da seleção.
+pub fn barra_dentro(sel: Rect, tela: Rect, barra: Vec2) -> Rect {
     let visivel = sel.intersect(tela);
     let min = pos2(
         visivel.center().x - barra.x / 2.0,
         visivel.max.y - FOLGA_BARRA - barra.y,
     );
-    mover(Rect::from_min_size(min.round(), barra), desvio, tela)
+    mover(Rect::from_min_size(min.round(), barra), Vec2::ZERO, tela)
 }
 
 /// Seleção em pixels da imagem: `[x, y, largura, altura]`. `None` se for vazia.
@@ -231,8 +231,9 @@ mod tests {
 
     #[test]
     fn barra_dentro_fica_na_tela_mesmo_arrastada_para_longe() {
+        let barra = barra_dentro(tela(), tela(), BARRA);
         for desvio in [Vec2::ZERO, vec2(-5000.0, -5000.0), vec2(5000.0, 5000.0)] {
-            assert!(tela().contains_rect(barra_dentro(tela(), tela(), BARRA, desvio)));
+            assert!(tela().contains_rect(mover(barra, desvio, tela())));
         }
     }
 
