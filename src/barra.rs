@@ -212,7 +212,7 @@ impl Barra<'_> {
     fn ferramentas(&mut self, ui: &mut Ui, dica: &mut Option<String>) {
         for (nome, (f, tecla, glifo)) in t().ferramentas.iter().zip(FERRAMENTAS) {
             let r = botao(ui, nome, self.ferramenta == f, |p, r, c| {
-                icone(p, r, c, glifo)
+                icone(p, r, c, glifo, ICONE)
             });
             self.reagir(&r, Acao::Usar(f), || self::dica(nome, tecla), dica);
         }
@@ -253,7 +253,9 @@ impl Barra<'_> {
         });
         self.reagir(&r, Acao::Espessura, || self::dica(t.espessura, "G"), dica);
 
-        let r = botao(ui, t.desfazer, false, |p, r, c| icone(p, r, c, DESFAZER));
+        let r = botao(ui, t.desfazer, false, |p, r, c| {
+            icone(p, r, c, DESFAZER, ICONE)
+        });
         self.reagir(
             &r,
             Acao::Desfazer,
@@ -303,6 +305,7 @@ const FERRAMENTAS: [(Ferramenta, char, char); 6] = [
 const DESFAZER: char = '\u{e9d5}'; // back_2_line
 const FAMILIA: &str = "mingcute";
 const INTER: &str = "inter";
+pub const ICONE: f32 = 20.0;
 const LETRA: f32 = 13.0;
 const DESFAZER_ATALHO: &str = if cfg!(target_os = "macos") {
     "Cmd+Z"
@@ -357,9 +360,18 @@ pub fn letra() -> FontId {
     FontId::new(LETRA, FontFamily::Name(INTER.into()))
 }
 
-fn icone(p: &Painter, r: Rect, c: Color32, glifo: char) {
-    let fonte = FontId::new(20.0, FontFamily::Name(FAMILIA.into()));
-    p.text(r.center(), Align2::CENTER_CENTER, glifo, fonte, c);
+pub fn letra_de_icone(lado: f32) -> FontId {
+    FontId::new(lado, FontFamily::Name(FAMILIA.into()))
+}
+
+pub fn icone(p: &Painter, r: Rect, c: Color32, glifo: char, lado: f32) {
+    p.text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        glifo,
+        letra_de_icone(lado),
+        c,
+    );
 }
 
 fn amostra_de_cor(p: &Painter, r: Rect, cor: Color32) {
