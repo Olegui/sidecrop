@@ -89,9 +89,9 @@ em "Opções"; "Procurar atualizações", no menu da bandeja, continua funcionan
 
 ## Instalar no Windows
 
-Baixe o `sidecrop-instalador.exe` da última versão em Releases e abra. Ele instala só para o seu usuário,
+Baixe o `Sidecrop_Win.exe` da última versão em Releases e abra. Ele instala só para o seu usuário,
 sem pedir administrador. Para atualizar, rode o instalador novo; para remover, use Configurações >
-Aplicativos.
+Aplicativos. O `sidecrop-instalador.exe` é o mesmo arquivo, com o nome que o programa procura para se atualizar.
 
 Para instalar a partir do código, com o [Rust](https://rustup.rs) instalado, rode na pasta do projeto:
 
@@ -100,6 +100,26 @@ Para instalar a partir do código, com o [Rust](https://rustup.rs) instalado, ro
 Ele compila, instala em `%LOCALAPPDATA%\Programs\Sidecrop`, cria o atalho no Menu Iniciar e abre o
 programa. Para atualizar, rode de novo. Para remover, desligue "Abrir com o Windows", escolha "Sair" e
 apague a pasta e o atalho.
+
+## Instalar no Linux
+
+Para Ubuntu 24.04, Debian 13 ou mais novos, baixe o `Sidecrop_Linux.deb` em Releases e rode na pasta dele:
+
+    sudo apt install ./Sidecrop_Linux.deb
+
+Para remover, `sudo apt remove sidecrop`. Nas outras distribuições (x86_64), extraia o `Sidecrop_Linux.tar.gz`:
+
+    sudo tar -xzf Sidecrop_Linux.tar.gz -C /usr/local --strip-components=1
+
+## Instalar no macOS
+
+Baixe o `Sidecrop_Mac.dmg` em Releases (macOS 11 ou mais novo, Intel ou Apple Silicon), abra e arraste o
+Sidecrop para Aplicativos. Ele não tem certificado da Apple, então a primeira abertura é bloqueada: vá em Ajustes >
+Privacidade e Segurança e clique em "Abrir Mesmo Assim". O primeiro print serve só para o
+sistema pedir a permissão: aperte Esc, autorize o Sidecrop em Gravação de Tela, no mesmo lugar, e abra de novo.
+
+No Linux e no macOS não há bandeja, opções, vídeo nem atualização automática: cada abertura faz um print. Para
+atualizar, instale a versão nova por cima. Veja "Atalho de teclado" para abrir com uma tecla.
 
 ## Compilar
 
@@ -112,9 +132,11 @@ Para gerar o instalador dos releases, com o [NSIS](https://nsis.sourceforge.io) 
 Ele também assina o instalador com a chave em `%USERPROFILE%\.sidecrop\assinatura.key`, que fica fora do
 repositório. Sem ela, o arquivo sai sem assinatura, e quem já tem o programa não consegue atualizar para ele.
 
+Os pacotes de Linux e macOS são gerados, testados e anexados pelo GitHub Actions quando um release é publicado
+(`.github/workflows/pacotes.yml`).
+
 O executável fica em `target/release/sidecrop`. No Linux são necessários os pacotes de
 desenvolvimento listados no README do [xcap](https://github.com/nashaofu/xcap).
-No macOS, autorize o programa em Ajustes > Privacidade e Segurança > Gravação de Tela.
 
 ## Atalho de teclado
 
@@ -131,7 +153,7 @@ No Windows, `sidecrop --capturar` abre a seleção uma única vez, sem ficar na 
 - No Windows, o processo que deixa o PrintScreen instantâneo ocupa cerca de 240 MB de memória em espera.
 - Depois de mudar os monitores (ligar, desligar, trocar a resolução), os dois prints seguintes demoram
   cerca de 1 segundo.
-- macOS e Linux ainda não foram testados.
+- No macOS e no Linux, só foi testado em máquinas virtuais com um monitor; no Linux, só em X11, não em Wayland.
 
 ## Créditos
 

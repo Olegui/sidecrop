@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sidecrop
+Comment=Screenshot with annotations
+Comment[pt_BR]=Print de tela com marcações
+Exec=sidecrop
+Icon=sidecrop
+Categories=Utility;Graphics;
+Keywords=screenshot;print;captura;recorte;
+StartupNotify=false

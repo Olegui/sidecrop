@@ -33,4 +33,6 @@ if (Test-Path $chave) {
 } else {
     Write-Warning "Sem ${chave}: o instalador não foi assinado e não serve para um release."
 }
+# O nome que as pessoas baixam; o outro é o que o programa instalado procura.
+Copy-Item $saida target\release\Sidecrop_Win.exe
 Write-Host "Gerado: $saida ($versao)"
