@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gera o .deb e o .tar.gz em target/pacotes a partir de target/release/sidecrop.
+# Gera target/pacotes/Sidecrop_Linux.deb a partir de target/release/sidecrop.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 versao=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
@@ -10,7 +10,6 @@ install -Dm644 assets/logo.svg "$raiz/usr/share/icons/hicolor/scalable/apps/side
 install -Dm644 assets/logo.png "$raiz/usr/share/icons/hicolor/512x512/apps/sidecrop.png"
 install -Dm644 -t "$raiz/usr/share/doc/sidecrop" assets/*-LICENSE
 install -Dm644 empacotar/sidecrop.desktop "$raiz/usr/share/applications/sidecrop.desktop"
-tar -C "$raiz" --owner=0 --group=0 -czf target/pacotes/Sidecrop_Linux.tar.gz usr
 
 # O dpkg-shlibdeps só vê o que é ligado direto; as outras são abertas com o programa rodando.
 mkdir -p target/pacotes/debian "$raiz/DEBIAN"

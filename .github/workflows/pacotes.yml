@@ -34,7 +34,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: pacotes-linux
-          path: target/pacotes/Sidecrop_Linux*
+          path: target/pacotes/Sidecrop_Linux.deb
   macos:
     runs-on: macos-latest
     steps:

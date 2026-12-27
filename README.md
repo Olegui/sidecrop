@@ -91,7 +91,7 @@ em "Opções"; "Procurar atualizações", no menu da bandeja, continua funcionan
 
 Baixe o `Sidecrop_Win.exe` da última versão em Releases e abra. Ele instala só para o seu usuário,
 sem pedir administrador. Para atualizar, rode o instalador novo; para remover, use Configurações >
-Aplicativos. O `sidecrop-instalador.exe` é o mesmo arquivo, com o nome que o programa procura para se atualizar.
+Aplicativos.
 
 Para instalar a partir do código, com o [Rust](https://rustup.rs) instalado, rode na pasta do projeto:
 
@@ -107,9 +107,7 @@ Para Ubuntu 24.04, Debian 13 ou mais novos, baixe o `Sidecrop_Linux.deb` em Rele
 
     sudo apt install ./Sidecrop_Linux.deb
 
-Para remover, `sudo apt remove sidecrop`. Nas outras distribuições (x86_64), extraia o `Sidecrop_Linux.tar.gz`:
-
-    sudo tar -xzf Sidecrop_Linux.tar.gz -C /usr/local --strip-components=1
+Para remover, `sudo apt remove sidecrop`. Nas outras distribuições, compile a partir do código (veja "Compilar").
 
 ## Instalar no macOS
 

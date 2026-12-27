@@ -86,14 +86,14 @@ pub fn procurar() -> Result<Option<Versao>, Box<dyn Error>> {
 
 /// Baixa, confere e, quando `livre`, instala. O instalador encerra este processo e abre a versão nova.
 pub fn instalar(versao: Versao, livre: impl Fn() -> bool) -> Result<(), Box<dyn Error>> {
-    let endereco = format!("{RELEASES}/download/v{versao}/sidecrop-instalador.exe");
+    let endereco = format!("{RELEASES}/download/v{versao}/Sidecrop_Win.exe");
     let instalador = curl(&["-L", "--max-time", "900", &endereco])?;
     if !assinado(&instalador, versao) {
         return Err("O arquivo baixado não tem a assinatura do Sidecrop.".into());
     }
     let pasta = std::env::temp_dir().join(format!("sidecrop-{}", crate::segundos()));
     std::fs::create_dir_all(&pasta)?;
-    let arquivo = pasta.join("sidecrop-instalador.exe");
+    let arquivo = pasta.join("Sidecrop_Win.exe");
     std::fs::write(&arquivo, instalador)?;
     while !livre() {
         std::thread::sleep(Duration::from_millis(500));

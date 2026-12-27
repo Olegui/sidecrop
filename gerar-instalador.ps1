@@ -1,4 +1,4 @@
-﻿# Compila e gera target\release\sidecrop-instalador.exe, o arquivo dos releases. Precisa do NSIS.
+﻿# Compila e gera target\release\Sidecrop_Win.exe, o arquivo dos releases. Precisa do NSIS.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -14,7 +14,7 @@ cargo build --release --locked --config "build.rustflags=['--remap-path-prefix=$
 if ($LASTEXITCODE -ne 0) { throw 'A compilação falhou.' }
 
 $versao = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-$saida = 'target\release\sidecrop-instalador.exe'
+$saida = 'target\release\Sidecrop_Win.exe'
 & $nsis /V2 /WX /INPUTCHARSET UTF8 "/DVERSAO=$versao" "/DSAIDA=$saida" instalador.nsi
 if ($LASTEXITCODE -ne 0) { throw 'O NSIS falhou.' }
 
@@ -33,6 +33,4 @@ if (Test-Path $chave) {
 } else {
     Write-Warning "Sem ${chave}: o instalador não foi assinado e não serve para um release."
 }
-# O nome que as pessoas baixam; o outro é o que o programa instalado procura.
-Copy-Item $saida target\release\Sidecrop_Win.exe
 Write-Host "Gerado: $saida ($versao)"
