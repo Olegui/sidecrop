@@ -177,9 +177,13 @@ impl Barra<'_> {
     /// Devolve quanto o usuário arrastou a barra.
     pub fn mostrar(mut self, ui: &mut Ui, lugar: Rect) -> Vec2 {
         // Sem isto, clicar na barra começaria uma nova seleção por baixo dela.
-        let fundo = ui
-            .interact(lugar, ui.scope_id().with("barra"), Sense::DRAG)
-            .on_hover_cursor(CursorIcon::Move);
+        let mut fundo = ui.interact(lugar, ui.scope_id().with("barra"), Sense::DRAG);
+        let na_alca = fundo
+            .hover_pos()
+            .is_some_and(|p| na_alca(p.x - lugar.min.x));
+        if na_alca || fundo.dragged() {
+            fundo = fundo.on_hover_cursor(CursorIcon::Move);
+        }
         moldura(ui, lugar);
         let conteudo = lugar.shrink2(MARGEM);
         let layout = Layout::left_to_right(Align::Center);
@@ -190,7 +194,7 @@ impl Barra<'_> {
                 ui.allocate_exact_size(vec2(rotulo(ui.ctx(), self.video), BOTAO), Sense::hover());
             divisoria(ui);
             // As dicas ficam na própria barra: um balão poderia cobrir a seleção.
-            let mut dica = fundo.hovered().then(|| t().arraste.to_owned());
+            let mut dica = na_alca.then(|| t().arraste.to_owned());
             let t = t();
             if self.video {
                 self.texto(ui, t.gravar, PRINCIPAL, Acao::Gravar, "Enter", &mut dica);
@@ -393,6 +397,11 @@ fn amostra_de_cor(p: &Painter, r: Rect, cor: Color32) {
     );
 }
 
+/// Se essa distância da beirada esquerda da barra fica na alça.
+pub fn na_alca(x: f32) -> bool {
+    x < MARGEM.x + ALCA
+}
+
 /// Seis pontos e uma divisória.
 fn alca(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(ALCA, BOTAO), Sense::hover());
@@ -513,5 +522,42 @@ mod tests {
             }
         }
         usar(0);
+    }
+
+    #[test]
+    fn o_cursor_de_mover_aparece_so_na_alca() {
+        let ctx = Context::default();
+        ctx.set_fonts(fontes());
+        let cursor = |x, y| {
+            let mut cursor = CursorIcon::Default;
+            // O egui sabe o que está sob o mouse pelo quadro anterior.
+            for _ in 0..3 {
+                let entrada = RawInput {
+                    events: vec![eframe::egui::Event::PointerMoved(pos2(x, y))],
+                    ..Default::default()
+                };
+                let mut saida = ctx.run_ui(entrada, |ui| {
+                    let lugar = Rect::from_min_size(pos2(20.0, 20.0), tamanho(ui.ctx(), false));
+                    let barra = Barra {
+                        medidas: [800, 600],
+                        ferramenta: Ferramenta::Selecionar,
+                        estilo: Estilo::default(),
+                        cores_abertas: false,
+                        video: false,
+                        acao: &mut None,
+                    };
+                    barra.mostrar(ui, lugar);
+                });
+                saida.textures_delta.clear();
+                cursor = saida.platform_output.cursor_icon;
+            }
+            cursor
+        };
+        assert_eq!(cursor(32.0, 40.0), CursorIcon::Move);
+        // Nas medidas, em um botão e na beirada de cima.
+        for x in [100.0, 260.0, 600.0] {
+            assert_eq!(cursor(x, 40.0), CursorIcon::Default, "{x}");
+        }
+        assert_eq!(cursor(300.0, 22.0), CursorIcon::Default);
     }
 }

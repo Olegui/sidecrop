@@ -1,12 +1,14 @@
 [package]
 name = "sidecrop"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 description = "Print de tela sem nada por cima da área selecionada"
 
 [dependencies]
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
+# Só liga os formatos de salvar; o código usa a mesma versão pelo xcap.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "webp"] }
 rfd = "0.18.0"
 xcap = "0.11.0"
 

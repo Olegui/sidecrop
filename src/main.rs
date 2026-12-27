@@ -33,11 +33,13 @@ mod som;
 mod video;
 
 use std::error::Error;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use app::{App, Captura, Destino, janela};
 use idioma::t;
-use xcap::image::RgbaImage;
+use xcap::image::codecs::jpeg::JpegEncoder;
+use xcap::image::{DynamicImage, ImageFormat, ImageResult, RgbaImage};
 
 #[cfg(windows)]
 pub const CAPTURAR: &str = "--capturar";
@@ -175,17 +177,33 @@ fn copiar(imagem: RgbaImage) -> Result<(), Box<dyn Error>> {
 
 fn salvar(imagem: &RgbaImage) {
     // Se falhar, pergunta de novo em vez de perder o print.
+    let nome = |formato| t().imagem.replace("{}", formato);
     while let Some(caminho) = rfd::FileDialog::new()
         .set_title(t().salvar_titulo)
-        .add_filter(t().imagem_png, &["png"])
+        .add_filter(nome("PNG"), &["png"])
+        .add_filter(nome("JPG"), &["jpg", "jpeg"])
+        .add_filter(nome("WebP"), &["webp"])
         .set_file_name(format!("print-{}.png", segundos()))
         .save_file()
     {
-        match imagem.save(&caminho) {
+        match escrever(imagem, &caminho) {
             Ok(()) => return,
             Err(e) => erro(&format!("{} {}\n{e}", t().erro_salvar, caminho.display())),
         }
     }
+}
+
+/// No formato da extensão. Só o JPG perde qualidade.
+fn escrever(imagem: &RgbaImage, caminho: &Path) -> ImageResult<()> {
+    if ImageFormat::from_path(caminho)? != ImageFormat::Jpeg {
+        return imagem.save(caminho);
+    }
+    // O JPG não tem transparência. A qualidade padrão, 75, borra letras.
+    let rgb = DynamicImage::from(imagem.clone()).into_rgb8();
+    let mut bytes = Vec::new();
+    rgb.write_with_encoder(JpegEncoder::new_with_quality(&mut bytes, 95))?;
+    std::fs::write(caminho, bytes)?;
+    Ok(())
 }
 
 /// Para dar nome aos arquivos sem repetir.
@@ -205,4 +223,49 @@ pub fn erro(mensagem: &str) {
         .set_title("Sidecrop")
         .set_description(mensagem)
         .show();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xcap::image::{ImageReader, Rgba};
+
+    #[test]
+    fn salva_no_formato_da_extensao() {
+        let mut imagem = RgbaImage::from_pixel(64, 48, Rgba([24, 1, 6, 255]));
+        for (x, _, p) in imagem.enumerate_pixels_mut() {
+            if x >= 32 {
+                *p = Rgba([242, 1, 80, 255]);
+            }
+        }
+        let pasta = std::env::temp_dir().join(format!("sidecrop-teste-{}", std::process::id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        for (nome, formato) in [
+            ("a.png", ImageFormat::Png),
+            ("a.jpg", ImageFormat::Jpeg),
+            ("a.JPEG", ImageFormat::Jpeg),
+            ("a.webp", ImageFormat::WebP),
+        ] {
+            let caminho = pasta.join(nome);
+            escrever(&imagem, &caminho).unwrap();
+            let lido = ImageReader::open(&caminho)
+                .unwrap()
+                .with_guessed_format()
+                .unwrap();
+            assert_eq!(lido.format(), Some(formato), "{nome}");
+            let lido = lido.decode().unwrap().into_rgba8();
+            assert_eq!(lido.dimensions(), (64, 48), "{nome}");
+            let folga = if formato == ImageFormat::Jpeg { 6 } else { 0 };
+            // Longe da divisa, onde o JPG mistura as cores.
+            for x in [8, 56] {
+                let (a, b) = (lido.get_pixel(x, 24), imagem.get_pixel(x, 24));
+                assert!(
+                    a.0.iter().zip(b.0).all(|(a, b)| a.abs_diff(b) <= folga),
+                    "{nome}: {a:?}"
+                );
+            }
+        }
+        assert!(escrever(&imagem, &pasta.join("sem-extensao")).is_err());
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
 }

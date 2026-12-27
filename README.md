@@ -41,7 +41,7 @@ No Linux e no macOS, cada execução abre a seleção (veja "Atalho de teclado")
 | Mover | arrastar o meio, ou setas (1 pixel) |
 | Redimensionar em 1 pixel | Shift + setas |
 | Copiar | Enter ou Ctrl+C |
-| Salvar em PNG | Ctrl+S |
+| Salvar em PNG, JPG ou WebP | Ctrl+S, e escolher o tipo ou a extensão |
 | Cancelar | Esc (pede confirmação se houver marcações) |
 
 ### Marcações

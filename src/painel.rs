@@ -389,13 +389,11 @@ unsafe extern "system" fn receber(janela: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 return 0;
             }
             SOB_O_MOUSE.set(true);
-            let cursor = if BOTAO.get().contains(ponto) {
-                IDC_ARROW
-            } else {
+            usar_cursor(if barra::na_alca(ponto.x / escala()) {
                 IDC_SIZEALL
-            };
-            // SAFETY: os cursores são do sistema.
-            unsafe { SetCursor(LoadCursorW(null_mut(), cursor)) };
+            } else {
+                IDC_ARROW
+            });
             let mut aviso = TRACKMOUSEEVENT {
                 cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
                 dwFlags: TME_LEAVE,
@@ -415,6 +413,7 @@ unsafe extern "system" fn receber(janela: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             unsafe { SetCapture(janela) };
             if !BOTAO.get().contains(ponto) {
                 ARRASTE.set(Some(ponto.to_vec2()));
+                usar_cursor(IDC_SIZEALL);
                 return 0;
             }
             clique(true)
@@ -450,6 +449,11 @@ unsafe extern "system" fn receber(janela: HWND, msg: u32, w: WPARAM, l: LPARAM) 
     };
     MOUSE.with_borrow_mut(|m| m.push(evento));
     0
+}
+
+fn usar_cursor(cursor: PCWSTR) {
+    // SAFETY: os cursores são do sistema.
+    unsafe { SetCursor(LoadCursorW(null_mut(), cursor)) };
 }
 
 /// Leva a barra com o mouse, sem sair do monitor em que ele está.
