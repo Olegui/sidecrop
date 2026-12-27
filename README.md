@@ -6,16 +6,22 @@ Print de tela com marcações para Windows, macOS e Linux, e gravação de víde
 selecionada: a barra fica do lado de fora. Só quando não há espaço, como em tela cheia, ela fica por
 cima. Dá para arrastá-la para outro lugar, e ela nunca sai na imagem.
 
+![Seleção de uma área da tela com um retângulo, uma seta e um texto em vermelho; a barra de ferramentas fica logo abaixo dela](docs/captura.png)
+
 ## Uso
 
 No Windows, abra o programa uma vez: ele fica na bandeja e o PrintScreen abre a seleção em todos
 os monitores. Para fechar, clique no ícone da bandeja e escolha "Sair".
+
+<img src="docs/menu.png" alt="Menu da bandeja: Capturar, Gravar vídeo, Procurar atualizações, Opções e Sair" width="281">
 
 ### Opções (só no Windows)
 
 "Opções", no menu da bandeja, troca os atalhos do print e do vídeo, liga e desliga o som dos vídeos, a
 abertura com o Windows e a procura por atualizações, e muda o idioma. Para trocar um atalho, clique nele e aperte as teclas novas; Esc
 desiste. Letras, números e teclas como Home precisam de Ctrl ou Alt.
+
+<img src="docs/opcoes.png" alt="Janela de opções, com os atalhos, os interruptores e o idioma" width="480">
 
 ### Idiomas
 
@@ -63,6 +69,8 @@ Shift+PrintScreen, ou "Gravar vídeo" no menu da bandeja, abre a mesma seleção
 Durante a gravação ficam na tela um contorno e uma barra com o tempo, que não saem no vídeo. Para terminar,
 clique em "Parar" ou aperte Shift+PrintScreen de novo. O arquivo vai para `Vídeos\Sidecrop`, em MP4 (H.264)
 a 30 quadros por segundo, com o cursor do mouse e o som do computador (AAC). O PrintScreen continua funcionando.
+
+![Área em gravação, com contorno vermelho e a barra com o tempo e o botão "Parar" logo abaixo](docs/gravacao.png)
 
 A barra pode ser arrastada para qualquer monitor, e fica mais transparente depois de 2 segundos sem o mouse.
 
