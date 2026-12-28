@@ -3,14 +3,14 @@
 use std::error::Error;
 
 use eframe::egui::{
-    self, Color32, ColorImage, CursorIcon, Event, FocusDirection, Frame, Id, Key, Margin, Modal,
-    PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextBuffer, TextEdit,
-    TextureHandle, TextureOptions, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand,
-    ViewportId, emath::TSTransform, pos2, vec2,
+    self, Align, Color32, ColorImage, CursorIcon, Event, FocusDirection, Frame, Id, Key, Layout,
+    Margin, Modal, PointerButton, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind,
+    TextBuffer, TextEdit, TextureHandle, TextureOptions, Ui, UiBuilder, Vec2, ViewportBuilder,
+    ViewportCommand, ViewportId, emath::TSTransform, pos2, vec2,
 };
 use xcap::image::RgbaImage;
 
-use crate::barra::{self, Barra};
+use crate::barra::{self, Barra, PRINCIPAL, SECUNDARIO, botao_de_texto};
 #[cfg(windows)]
 use crate::espera::{Espera, encobrir};
 use crate::gravacao::{compor, gravar};
@@ -151,6 +151,7 @@ impl<'a> App<'a> {
             encobrir(true);
         }
         cc.egui_ctx.set_fonts(barra::fontes());
+        barra::estilo(&cc.egui_ctx);
         let janela = cc.winit_window().ok_or(t().erro_janela)?;
         let mut telas = Vec::new();
         let referencia = janela
@@ -1019,19 +1020,25 @@ pub fn perguntar_descarte(ui: &Ui, titulo: &str, texto: &str) -> Option<bool> {
         .frame(moldura)
         .show(ui.ctx(), |ui| {
             ui.set_width(300.0);
-            ui.heading(titulo);
+            ui.label(
+                RichText::new(titulo)
+                    .size(barra::TITULO)
+                    .color(Color32::WHITE),
+            );
             ui.add_space(6.0);
             ui.label(texto);
             ui.add_space(14.0);
-            ui.horizontal(|ui| {
-                let descartar = ui.button(t().descartar);
+            let linha = vec2(ui.available_width(), barra::BOTAO);
+            let direita = Layout::right_to_left(Align::Center);
+            ui.allocate_ui_with_layout(linha, direita, |ui| {
+                let descartar = botao_de_texto(ui, t().descartar, PRINCIPAL);
                 if ui.memory(|m| m.focused().is_none()) {
                     descartar.request_focus();
                 }
                 if descartar.clicked() {
                     resposta = Some(true);
                 }
-                if ui.button(t().continuar).clicked() {
+                if botao_de_texto(ui, t().continuar, SECUNDARIO).clicked() {
                     resposta = Some(false);
                 }
             });

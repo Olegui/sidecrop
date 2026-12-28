@@ -10,7 +10,7 @@ use eframe::egui::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 
-use crate::barra::{self, NEUTRO, PRINCIPAL, botao_de_texto};
+use crate::barra::{self, PRINCIPAL, SECUNDARIO, botao_de_texto};
 use crate::idioma::t;
 use crate::moldura;
 
@@ -168,7 +168,7 @@ impl Aviso<'_> {
                         *self.aceitou = pergunta;
                         fechar = true;
                     }
-                    if pergunta && botao_de_texto(ui, t.agora_nao, NEUTRO).clicked() {
+                    if pergunta && botao_de_texto(ui, t.agora_nao, SECUNDARIO).clicked() {
                         fechar = true;
                     }
                 });

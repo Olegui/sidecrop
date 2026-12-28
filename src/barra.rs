@@ -4,9 +4,9 @@ use std::fmt::Display;
 use std::sync::Arc;
 
 use eframe::egui::{
-    Align, Align2, Color32, Context, CursorIcon, FontData, FontDefinitions, FontFamily, FontId,
-    Layout, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
-    WidgetInfo, pos2, vec2,
+    Align, Align2, Color32, Context, CornerRadius, CursorIcon, FontData, FontDefinitions,
+    FontFamily, FontId, Id, Key, Layout, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind,
+    Theme, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::app::{Acao, Ferramenta};
@@ -19,7 +19,11 @@ pub const BOTAO: f32 = 32.0;
 /// Espaço de cada lado do texto de um botão.
 pub const FOLGA: f32 = 12.0;
 const DIVISORIA: f32 = 13.0;
-const CANTO: f32 = 6.0;
+/// Entre dois botões de texto.
+const ENTRE_BOTOES: f32 = 8.0;
+pub const CANTO: f32 = 6.0;
+/// Letra do título de uma janela ou pergunta.
+pub const TITULO: f32 = 18.0;
 pub const FUNDO: Color32 = Color32::from_rgb(0x18, 0x01, 0x06);
 
 /// Um cinza puxado para o tom do fundo: 28 é o próprio `FUNDO`, e 255, branco.
@@ -43,8 +47,11 @@ pub const CLARO: Color32 = cinza(235);
 
 /// Fundo, fundo com o mouse em cima e desenho de um botão.
 pub type Tom = [Color32; 3];
-pub const NEUTRO: Tom = [FUNDO, cinza(52), cinza(205)];
+/// Os botões só com ícone.
+const NEUTRO: Tom = [Color32::TRANSPARENT, cinza(52), cinza(205)];
 const ATIVO: Tom = [cinza(80), cinza(88), Color32::WHITE];
+/// Os botões de texto fora da ação principal.
+pub const SECUNDARIO: Tom = [cinza(52), cinza(66), CLARO];
 /// Só na ação principal de cada barra.
 pub const PRINCIPAL: Tom = [MARCA, Color32::from_rgb(0xd0, 0x00, 0x45), Color32::WHITE];
 
@@ -58,7 +65,8 @@ pub fn tamanho(ctx: &Context, video: bool) -> Vec2 {
             + rotulo(ctx, true)
             + 2.0 * DIVISORIA
             + botoes.iter().sum::<f32>()
-            + 5.0 * ESPACO
+            + 4.0 * ESPACO
+            + ENTRE_BOTOES
             + 2.0 * MARGEM.x;
         return vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y);
     }
@@ -70,7 +78,8 @@ pub fn tamanho(ctx: &Context, video: bool) -> Vec2 {
         + 9.0 * BOTAO
         + 4.0 * DIVISORIA
         + botoes.iter().sum::<f32>()
-        + (itens - 1) as f32 * ESPACO
+        + (itens - 3) as f32 * ESPACO
+        + 2.0 * ENTRE_BOTOES
         + 2.0 * MARGEM.x;
     vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y)
 }
@@ -197,6 +206,7 @@ impl Barra<'_> {
             let mut dica = na_alca.then(|| t().arraste.to_owned());
             let t = t();
             if self.video {
+                ui.spacing_mut().item_spacing.x = ENTRE_BOTOES;
                 self.texto(ui, t.gravar, PRINCIPAL, Acao::Gravar, "Enter", &mut dica);
             } else {
                 if self.cores_abertas {
@@ -207,10 +217,18 @@ impl Barra<'_> {
                 divisoria(ui);
                 self.ajustes(ui, &mut dica);
                 divisoria(ui);
+                ui.spacing_mut().item_spacing.x = ENTRE_BOTOES;
                 self.texto(ui, t.copiar, PRINCIPAL, Acao::Copiar, "Enter", &mut dica);
-                self.texto(ui, t.salvar, NEUTRO, Acao::Salvar, SALVAR_ATALHO, &mut dica);
+                self.texto(
+                    ui,
+                    t.salvar,
+                    SECUNDARIO,
+                    Acao::Salvar,
+                    SALVAR_ATALHO,
+                    &mut dica,
+                );
             }
-            self.texto(ui, t.cancelar, NEUTRO, Acao::Cancelar, "Esc", &mut dica);
+            self.texto(ui, t.cancelar, SECUNDARIO, Acao::Cancelar, "Esc", &mut dica);
 
             let [w, h] = self.medidas;
             let texto = dica.unwrap_or_else(|| format!("{w} × {h}"));
@@ -330,7 +348,7 @@ const SALVAR_ATALHO: &str = if cfg!(target_os = "macos") {
     "Ctrl+S"
 };
 
-/// As fontes do egui, usadas no texto do print, mais a Inter, da barra, e os ícones MingCute. O arquivo
+/// A Inter, em todos os textos, com as fontes do egui de reserva, e os ícones MingCute. O arquivo
 /// de ícones só tem os glifos usados aqui: para outro, extraia-o da fonte original (pacote npm `mingcute_icon`).
 pub fn fontes() -> FontDefinitions {
     fontes_de(std::iter::once(t()))
@@ -358,18 +376,18 @@ pub fn fontes_de(idiomas: impl Iterator<Item = &'static Textos>) -> FontDefiniti
             f.families.entry(familia).or_default().push(nome.to_owned());
         }
     }
-    // Depois das outras, para herdar as reservas (símbolos, chinês e japonês).
     let dados = FontData::from_static(include_bytes!("../assets/inter.ttf"));
     f.font_data.insert(INTER.to_owned(), Arc::new(dados));
-    let mut nomes = vec![INTER.to_owned()];
-    nomes.extend_from_slice(&f.families[&FontFamily::Proportional]);
-    f.families.insert(FontFamily::Name(INTER.into()), nomes);
+    f.families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .insert(0, INTER.to_owned());
     f
 }
 
-/// A letra de todos os textos da barra.
+/// A letra de todos os textos do programa, fora os títulos.
 pub fn letra() -> FontId {
-    FontId::new(LETRA, FontFamily::Name(INTER.into()))
+    FontId::proportional(LETRA)
 }
 
 pub fn letra_de_icone(lado: f32) -> FontId {
@@ -392,7 +410,7 @@ fn amostra_de_cor(p: &Painter, r: Rect, cor: Color32) {
         quadrado,
         4.0,
         cor,
-        Stroke::new(1.0, cinza(150)),
+        Stroke::new(1.0, cinza(105)),
         StrokeKind::Inside,
     );
 }
@@ -452,16 +470,71 @@ fn base(ui: &mut Ui, tamanho: Vec2, [fundo, sobre, cor]: Tom) -> (Response, Colo
     let destaque = resposta.hovered() && !resposta.is_pointer_button_down_on();
     ui.painter()
         .rect_filled(r, CANTO, if destaque { sobre } else { fundo });
-    if resposta.has_focus() {
-        // Por fora, para aparecer também no botão colorido.
+    foco(ui, &resposta, r);
+    (resposta, cor)
+}
+
+/// O anel do foco, só para quem está usando o teclado: com o mouse, ele seria uma borda a mais.
+pub fn foco(ui: &Ui, resposta: &Response, r: Rect) {
+    const TECLAS: [Key; 5] = [
+        Key::Tab,
+        Key::ArrowUp,
+        Key::ArrowDown,
+        Key::ArrowLeft,
+        Key::ArrowRight,
+    ];
+    let id = Id::unique("foco pelo teclado");
+    let (mouse, tecla) = ui.input(|i| {
+        let tecla = TECLAS.iter().any(|&k| i.key_pressed(k));
+        (i.pointer.any_pressed(), tecla)
+    });
+    if mouse || tecla {
+        ui.data_mut(|d| d.insert_temp(id, tecla));
+    }
+    if resposta.has_focus() && ui.data(|d| d.get_temp(id)).unwrap_or(false) {
+        // Afastado, para aparecer também no botão da mesma cor.
         ui.painter().rect_stroke(
-            r,
-            CANTO,
-            Stroke::new(1.5, Color32::WHITE),
+            r.expand(2.0),
+            CANTO + 2.0,
+            Stroke::new(1.5, MARCA),
             StrokeKind::Outside,
         );
     }
-    (resposta, cor)
+}
+
+/// Letras, cores e tamanhos dos componentes do egui, iguais aos da barra.
+pub fn estilo(ctx: &Context) {
+    ctx.set_theme(Theme::Dark);
+    ctx.all_styles_mut(|s| {
+        s.override_font_id = Some(letra());
+        s.spacing.item_spacing = Vec2::splat(ENTRE_BOTOES);
+        s.spacing.interact_size.y = BOTAO;
+        s.spacing.icon_width = 16.0;
+        s.spacing.button_padding.x = FOLGA;
+        let v = &mut s.visuals;
+        v.panel_fill = FUNDO;
+        v.window_fill = FUNDO;
+        v.window_stroke = Stroke::new(1.0, BORDA);
+        v.hyperlink_color = Color32::WHITE;
+        v.selection.bg_fill = cinza(80);
+        v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+        let [fundo, sobre, _] = SECUNDARIO;
+        let w = &mut v.widgets;
+        for (e, fundo, borda) in [
+            (&mut w.noninteractive, FUNDO, Stroke::new(1.0, BORDA)),
+            (&mut w.inactive, fundo, Stroke::NONE),
+            (&mut w.hovered, sobre, Stroke::NONE),
+            (&mut w.active, fundo, Stroke::NONE),
+            (&mut w.open, sobre, Stroke::NONE),
+        ] {
+            e.bg_fill = fundo;
+            e.weak_bg_fill = fundo;
+            e.bg_stroke = borda;
+            e.fg_stroke = Stroke::new(1.5, CLARO);
+            e.corner_radius = CornerRadius::same(CANTO as u8);
+            e.expansion = 0.0;
+        }
+    });
 }
 
 #[cfg(test)]
@@ -559,5 +632,35 @@ mod tests {
             assert_eq!(cursor(x, 40.0), CursorIcon::Default, "{x}");
         }
         assert_eq!(cursor(300.0, 22.0), CursorIcon::Default);
+    }
+
+    #[test]
+    fn o_anel_do_foco_so_aparece_com_o_teclado() {
+        let ctx = Context::default();
+        ctx.set_fonts(fontes());
+        let evento = |key| eframe::egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        let aneis = |events| {
+            let entrada = RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut saida = ctx.run_ui(entrada, |ui| {
+                let r = botao_de_texto(ui, "OK", PRINCIPAL);
+                r.request_focus();
+            });
+            saida.textures_delta.clear();
+            let anel = |f: &&eframe::epaint::ClippedShape| matches!(&f.shape, Shape::Rect(r) if r.stroke.width > 0.0);
+            saida.shapes.iter().filter(anel).count()
+        };
+        aneis(vec![]);
+        assert_eq!(aneis(vec![]), 0);
+        assert_eq!(aneis(vec![evento(Key::ArrowDown)]), 1);
+        assert_eq!(aneis(vec![]), 1);
     }
 }

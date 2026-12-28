@@ -1,6 +1,6 @@
 [package]
 name = "sidecrop"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2024"
 description = "Print de tela sem nada por cima da área selecionada"
 

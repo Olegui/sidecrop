@@ -6,8 +6,8 @@ use std::ptr::null;
 
 use eframe::egui::{
     self, Align, Align2, CentralPanel, Color32, ComboBox, Event, Frame, Key, Layout, Margin,
-    Painter, Panel, Rect, RichText, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
-    ViewportCommand, WidgetInfo, pos2, vec2,
+    Painter, Panel, Rect, RichText, Role, Sense, Stroke, Ui, UiBuilder, Vec2, ViewportCommand,
+    WidgetInfo, pos2, vec2,
 };
 use global_hotkey::{
     GlobalHotKeyManager,
@@ -23,7 +23,7 @@ use windows_sys::core::{PCWSTR, w};
 
 use crate::app::perguntar_descarte;
 use crate::atualizacao::Versao;
-use crate::barra::{self, NEUTRO, PRINCIPAL, botao_de_texto};
+use crate::barra::{self, PRINCIPAL, SECUNDARIO, botao_de_texto};
 use crate::idioma::{self, IDIOMAS, t};
 use crate::inicializacao;
 use crate::moldura;
@@ -186,12 +186,16 @@ impl<'a> Opcoes<'a> {
             }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(t.opcoes).size(18.0).color(Color32::WHITE));
+                    ui.label(
+                        RichText::new(t.opcoes)
+                            .size(barra::TITULO)
+                            .color(Color32::WHITE),
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if botao_de_texto(ui, t.salvar, PRINCIPAL).clicked() {
                             self.salvar(ui);
                         }
-                        if botao_de_texto(ui, t.cancelar, NEUTRO).clicked() {
+                        if botao_de_texto(ui, t.cancelar, SECUNDARIO).clicked() {
                             self.cancelar(ui);
                         }
                     });
@@ -207,6 +211,7 @@ impl<'a> Opcoes<'a> {
                     egui::Button::new((icone, texto.as_str())),
                 );
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &texto));
+                barra::foco(ui, &r, r.rect);
                 if r.clicked() {
                     *self.atualizar = true;
                     self.cancelar(ui);
@@ -271,7 +276,7 @@ impl<'a> Opcoes<'a> {
                     &mut v.procurar_atualizacoes,
                 );
                 linha(ui, ICONE_IDIOMA, t.idioma, |ui| {
-                    ComboBox::from_id_salt("idioma")
+                    let r = ComboBox::from_id_salt("idioma")
                         .width(180.0)
                         .height(400.0)
                         .selected_text(IDIOMAS[v.idioma].nome)
@@ -282,7 +287,9 @@ impl<'a> Opcoes<'a> {
                             for (i, l) in IDIOMAS.iter().enumerate() {
                                 ui.selectable_value(&mut v.idioma, i, l.nome);
                             }
-                        });
+                        })
+                        .response;
+                    barra::foco(ui, &r, r.rect);
                 });
             });
         });
@@ -496,13 +503,9 @@ fn chave(ui: &mut Ui, icone: char, nome: &str, ligada: &mut bool) {
     let r = resposta.rect;
     if resposta.hovered() || resposta.has_focus() {
         ui.painter()
-            .rect_filled(r.shrink(4.0), 7.0, barra::cinza(44));
+            .rect_filled(r.shrink(4.0), barra::CANTO, barra::cinza(44));
     }
-    if resposta.has_focus() {
-        let traco = Stroke::new(1.5, Color32::WHITE);
-        ui.painter()
-            .rect_stroke(r.shrink(4.0), 7.0, traco, StrokeKind::Inside);
-    }
+    barra::foco(ui, &resposta, r.shrink(4.0));
     icone_da_linha(ui, r, icone);
     ui.painter().text(
         r.left_center() + vec2(46.0, 0.0),
@@ -535,12 +538,9 @@ fn teclado(ui: &mut Ui, teclas: Vec<String>) -> egui::Response {
     let (r, resposta) =
         ui.allocate_exact_size(vec2(total + LAPIS + 10.0, barra::BOTAO), Sense::click());
     if resposta.hovered() || resposta.has_focus() {
-        ui.painter().rect_filled(r, 7.0, barra::cinza(50));
+        ui.painter().rect_filled(r, barra::CANTO, barra::cinza(50));
     }
-    if resposta.has_focus() {
-        let traco = Stroke::new(1.5, Color32::WHITE);
-        ui.painter().rect_stroke(r, 7.0, traco, StrokeKind::Inside);
-    }
+    barra::foco(ui, &resposta, r);
     let mut x = r.min.x + 5.0;
     for (i, texto) in textos.iter().enumerate() {
         let tecla = Rect::from_min_size(pos2(x, r.min.y + 4.0), vec2(largura(i), 23.0));

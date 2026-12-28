@@ -4,8 +4,8 @@ use std::error::Error;
 
 use eframe::egui::{
     self, Color32, ColorImage, CornerRadius, Frame, Id, Panel, PointerButton, Rect, Role, Sense,
-    Stroke, TextureHandle, TextureOptions, Theme, Ui, Vec2, ViewportBuilder, ViewportCommand,
-    WidgetInfo, pos2, vec2,
+    TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, ViewportCommand, WidgetInfo, pos2,
+    vec2,
 };
 use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Graphics::Dwm::{
@@ -54,36 +54,7 @@ pub fn arredondar(cc: &eframe::CreationContext<'_>) {
 pub fn preparar(ctx: &egui::Context) {
     // Os nomes dos idiomas aparecem na escrita de cada um.
     ctx.set_fonts(barra::fontes_de(std::iter::once(t()).chain(&IDIOMAS)));
-    ctx.set_theme(Theme::Dark);
-    ctx.all_styles_mut(|s| {
-        s.override_font_id = Some(barra::letra());
-        s.spacing.item_spacing = vec2(8.0, 8.0);
-        s.spacing.interact_size.y = barra::BOTAO;
-        s.spacing.icon_width = 16.0;
-        s.spacing.button_padding.x = barra::FOLGA;
-        let v = &mut s.visuals;
-        v.panel_fill = barra::FUNDO;
-        v.window_fill = barra::FUNDO;
-        v.window_stroke = Stroke::new(1.0, barra::BORDA);
-        v.hyperlink_color = Color32::WHITE;
-        v.selection.bg_fill = barra::cinza(80);
-        v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-        let w = &mut v.widgets;
-        for (e, fundo) in [
-            (&mut w.noninteractive, 28),
-            (&mut w.inactive, 44),
-            (&mut w.hovered, 58),
-            (&mut w.active, 44),
-            (&mut w.open, 58),
-        ] {
-            e.bg_fill = barra::cinza(fundo);
-            e.weak_bg_fill = e.bg_fill;
-            e.bg_stroke = Stroke::new(1.0, barra::BORDA);
-            e.fg_stroke = Stroke::new(1.5, barra::CLARO);
-            e.corner_radius = CornerRadius::same(6);
-            e.expansion = 0.0;
-        }
-    });
+    barra::estilo(ctx);
 }
 
 /// Logo, nome e botões da janela; arrastar move. Devolve se clicaram em fechar.

@@ -158,4 +158,4 @@ No Windows, `sidecrop --capturar` abre a seleção uma única vez, sem ficar na 
 Criado por Assan Tech: [assantech.com.br](https://assantech.com.br).
 
 Ícones da barra: [MingCute](https://www.mingcute.com), licença Apache 2.0 (`assets/mingcute-LICENSE`).
-Fonte da barra: [Inter](https://rsms.me/inter/), licença SIL OFL 1.1 (`assets/inter-LICENSE`).
+Fonte da interface: [Inter](https://rsms.me/inter/), licença SIL OFL 1.1 (`assets/inter-LICENSE`).
