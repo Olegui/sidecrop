@@ -26,6 +26,13 @@ use crate::selecao::{
 pub enum Destino {
     Copiar,
     Salvar,
+    /// Em uma janela sempre no topo, no lugar de onde saiu.
+    Fixar {
+        /// Em pixels.
+        canto: [i32; 2],
+        /// Pixels por ponto.
+        escala: f32,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -48,6 +55,7 @@ pub enum Acao {
     Refazer,
     Copiar,
     Salvar,
+    Fixar,
     /// Só no modo de vídeo.
     Gravar,
     Cancelar,
@@ -525,6 +533,7 @@ impl<'a> App<'a> {
                 (Key::S, Acao::Usar(Ferramenta::Seta)),
                 (Key::T, Acao::Usar(Ferramenta::Texto)),
                 (Key::G, Acao::Espessura),
+                (Key::F, Acao::Fixar),
                 (Key::Num1, Acao::Cor(0)),
                 (Key::Num2, Acao::Cor(1)),
                 (Key::Num3, Acao::Cor(2)),
@@ -614,8 +623,15 @@ impl<'a> App<'a> {
                     self.quadro.refazer();
                 }
             }
-            Acao::Copiar => self.concluir(Destino::Copiar, ui),
-            Acao::Salvar => self.concluir(Destino::Salvar, ui),
+            Acao::Copiar => self.concluir(|_, _| Destino::Copiar, ui),
+            Acao::Salvar => self.concluir(|_, _| Destino::Salvar, ui),
+            Acao::Fixar => self.concluir(
+                |canto, escala| Destino::Fixar {
+                    canto: [canto.x as i32, canto.y as i32],
+                    escala,
+                },
+                ui,
+            ),
             #[cfg(windows)]
             Acao::Gravar => self.gravar_video(ui),
             #[cfg(not(windows))]
@@ -841,7 +857,8 @@ impl<'a> App<'a> {
         Arraste::em(sel, p).map_or(sem_recorte, Arraste::cursor)
     }
 
-    fn concluir(&mut self, destino: Destino, ui: &Ui) {
+    /// `destino` recebe o canto do recorte, em pixels, e a escala.
+    fn concluir(&mut self, destino: impl FnOnce(Vec2, f32) -> Destino, ui: &Ui) {
         self.terminar_texto(ui);
         let Some(sel) = self.recorte() else { return };
         let Some(pixels) = self.pixels(sel) else {
@@ -855,12 +872,11 @@ impl<'a> App<'a> {
             .filter(|t| sobrepoe(t.area, sel))
             .map(|t| (&t.imagem, t.area));
         let mut recorte = compor(telas, canto, escala, pixels);
+        let origem = (canto.to_vec2() * escala).round() + vec2(pixels[0] as f32, pixels[1] as f32);
         if !self.quadro.marcas.is_empty() {
-            let origem =
-                (canto.to_vec2() * escala).round() + vec2(pixels[0] as f32, pixels[1] as f32);
             gravar(ui.ctx(), &self.quadro.marcas, origem, escala, &mut recorte);
         }
-        *self.resultado = Some((destino, recorte));
+        *self.resultado = Some((destino(origem, escala), recorte));
         self.fechar(ui);
     }
 

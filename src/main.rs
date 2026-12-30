@@ -8,6 +8,7 @@ mod aviso;
 mod barra;
 #[cfg(windows)]
 mod espera;
+mod fixado;
 mod gravacao;
 mod idioma;
 #[cfg(windows)]
@@ -54,6 +55,8 @@ pub const OPCOES: &str = "--opcoes";
 /// Seguido do tipo e do texto.
 #[cfg(windows)]
 pub const AVISO: &str = "--aviso";
+/// Seguido do lugar, do tamanho e da escala do print, que vem pela entrada padrão.
+pub const FIXAR: &str = "--fixar";
 
 fn main() {
     idioma::iniciar();
@@ -66,10 +69,15 @@ fn main() {
         Some(GRAVAR) => area_dos_argumentos().and_then(painel::executar),
         Some(OPCOES) => opcoes::executar(),
         Some(AVISO) => aviso::executar(),
+        Some(FIXAR) => fixado::executar(),
         _ => residente::executar(),
     };
     #[cfg(not(windows))]
-    let resultado = executar(false, false);
+    let resultado = if std::env::args().nth(1).as_deref() == Some(FIXAR) {
+        fixado::executar()
+    } else {
+        executar(false, false)
+    };
     if let Err(e) = resultado {
         erro(&e.to_string());
     }
@@ -114,9 +122,10 @@ pub fn entregar(resultado: Option<(Destino, RgbaImage)>) -> Result<(), Box<dyn E
     match resultado {
         Some((Destino::Copiar, imagem)) => copiar(imagem),
         Some((Destino::Salvar, imagem)) => {
-            salvar(&imagem);
+            salvar(&imagem, None);
             Ok(())
         }
+        Some((Destino::Fixar { canto, escala }, imagem)) => fixado::abrir(&imagem, canto, escala),
         None => Ok(()),
     }
 }
@@ -175,10 +184,15 @@ fn copiar(imagem: RgbaImage) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn salvar(imagem: &RgbaImage) {
+/// Com `dona`, a janela de salvar abre por cima dela.
+fn salvar(imagem: &RgbaImage, dona: Option<&eframe::Frame>) {
     // Se falhar, pergunta de novo em vez de perder o print.
     let nome = |formato| t().imagem.replace("{}", formato);
-    while let Some(caminho) = rfd::FileDialog::new()
+    let dialogo = || match dona {
+        Some(d) => rfd::FileDialog::new().set_parent(d),
+        None => rfd::FileDialog::new(),
+    };
+    while let Some(caminho) = dialogo()
         .set_title(t().salvar_titulo)
         .add_filter(nome("PNG"), &["png"])
         .add_filter(nome("JPG"), &["jpg", "jpeg"])

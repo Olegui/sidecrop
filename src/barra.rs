@@ -52,34 +52,28 @@ const NEUTRO: Tom = [Color32::TRANSPARENT, cinza(52), cinza(205)];
 const ATIVO: Tom = [cinza(80), cinza(88), Color32::WHITE];
 /// Os botões de texto fora da ação principal.
 pub const SECUNDARIO: Tom = [cinza(52), cinza(66), CLARO];
-/// Só na ação principal de cada barra.
+/// Só na ação principal de cada barra ou janela.
 pub const PRINCIPAL: Tom = [MARCA, Color32::from_rgb(0xd0, 0x00, 0x45), Color32::WHITE];
 
 /// A largura acompanha os textos do idioma em uso.
 pub fn tamanho(ctx: &Context, video: bool) -> Vec2 {
-    let t = t();
     if video {
-        let botoes = [t.gravar, t.cancelar].map(|s| largura_do_botao(ctx, s));
-        // A alça, o rótulo, 2 divisórias e 2 textos.
+        // A alça, o rótulo, 2 divisórias e 2 ações.
         let largura = ALCA
             + rotulo(ctx, true)
             + 2.0 * DIVISORIA
-            + botoes.iter().sum::<f32>()
-            + 4.0 * ESPACO
-            + ENTRE_BOTOES
+            + 2.0 * BOTAO
+            + 5.0 * ESPACO
             + 2.0 * MARGEM.x;
         return vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y);
     }
-    let botoes = [t.copiar, t.salvar, t.cancelar].map(|s| largura_do_botao(ctx, s));
-    // A alça, o rótulo, 6 ferramentas ou cores, 3 ajustes, 3 textos e 4 divisórias.
-    let itens = 1 + 1 + 6 + 3 + 3 + 4;
+    // A alça, o rótulo, 6 ferramentas ou cores, 3 ajustes, 4 ações e 4 divisórias.
+    let itens = 1 + 1 + 6 + 3 + 4 + 4;
     let largura = ALCA
         + rotulo(ctx, false)
-        + 9.0 * BOTAO
+        + 13.0 * BOTAO
         + 4.0 * DIVISORIA
-        + botoes.iter().sum::<f32>()
-        + (itens - 3) as f32 * ESPACO
-        + 2.0 * ENTRE_BOTOES
+        + (itens - 1) as f32 * ESPACO
         + 2.0 * MARGEM.x;
     vec2(largura.ceil(), BOTAO + 2.0 * MARGEM.y)
 }
@@ -110,6 +104,7 @@ fn rotulo(ctx: &Context, video: bool) -> f32 {
             dica(t.desfazer, DESFAZER_ATALHO),
             dica(t.copiar, "Enter"),
             dica(t.salvar, SALVAR_ATALHO),
+            dica(t.fixar, "F"),
             dica(t.cancelar, "Esc"),
         ])
         .map(|d| largura(ctx, d))
@@ -164,7 +159,7 @@ fn moldura(ui: &Ui, lugar: Rect) {
     );
 }
 
-fn dica(nome: &str, tecla: impl Display) -> String {
+pub fn dica(nome: &str, tecla: impl Display) -> String {
     format!("{nome} ({tecla})")
 }
 
@@ -206,8 +201,8 @@ impl Barra<'_> {
             let mut dica = na_alca.then(|| t().arraste.to_owned());
             let t = t();
             if self.video {
-                ui.spacing_mut().item_spacing.x = ENTRE_BOTOES;
-                self.texto(ui, t.gravar, PRINCIPAL, Acao::Gravar, "Enter", &mut dica);
+                let gravar = (t.gravar, "Enter", GRAVAR);
+                self.acao(ui, gravar, PRINCIPAL, Acao::Gravar, &mut dica);
             } else {
                 if self.cores_abertas {
                     self.cores(ui, &mut dica);
@@ -217,18 +212,14 @@ impl Barra<'_> {
                 divisoria(ui);
                 self.ajustes(ui, &mut dica);
                 divisoria(ui);
-                ui.spacing_mut().item_spacing.x = ENTRE_BOTOES;
-                self.texto(ui, t.copiar, PRINCIPAL, Acao::Copiar, "Enter", &mut dica);
-                self.texto(
-                    ui,
-                    t.salvar,
-                    SECUNDARIO,
-                    Acao::Salvar,
-                    SALVAR_ATALHO,
-                    &mut dica,
-                );
+                let copiar = (t.copiar, "Enter", COPIAR);
+                self.acao(ui, copiar, PRINCIPAL, Acao::Copiar, &mut dica);
+                let salvar = (t.salvar, SALVAR_ATALHO, SALVAR);
+                self.acao(ui, salvar, NEUTRO, Acao::Salvar, &mut dica);
+                self.acao(ui, (t.fixar, "F", FIXAR), NEUTRO, Acao::Fixar, &mut dica);
             }
-            self.texto(ui, t.cancelar, SECUNDARIO, Acao::Cancelar, "Esc", &mut dica);
+            let cancelar = (t.cancelar, "Esc", CANCELAR);
+            self.acao(ui, cancelar, NEUTRO, Acao::Cancelar, &mut dica);
 
             let [w, h] = self.medidas;
             let texto = dica.unwrap_or_else(|| format!("{w} × {h}"));
@@ -294,16 +285,17 @@ impl Barra<'_> {
         );
     }
 
-    fn texto(
+    fn acao(
         &mut self,
         ui: &mut Ui,
-        nome: &str,
+        (nome, tecla, glifo): (&str, &str, char),
         tom: Tom,
         acao: Acao,
-        tecla: &str,
         dica: &mut Option<String>,
     ) {
-        let r = botao_de_texto(ui, nome, tom);
+        let (r, cor) = base(ui, Vec2::splat(BOTAO), tom);
+        icone(ui.painter(), r.rect, cor, glifo, ICONE);
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, nome));
         self.reagir(&r, acao, || self::dica(nome, tecla), dica);
     }
 
@@ -333,6 +325,11 @@ const FERRAMENTAS: [(Ferramenta, char, char); 6] = [
     (Ferramenta::Texto, 'T', '\u{f45b}'),      // text_2_line
 ];
 const DESFAZER: char = '\u{e9d5}'; // back_2_line
+pub const COPIAR: char = '\u{ec1d}'; // copy_2_line
+pub const SALVAR: char = '\u{f2dd}'; // save_2_line
+const FIXAR: char = '\u{f1c3}'; // pin_2_line
+const CANCELAR: char = '\u{ebc3}'; // close_line
+const GRAVAR: char = '\u{f567}'; // video_line
 const FAMILIA: &str = "mingcute";
 const INTER: &str = "inter";
 pub const ICONE: f32 = 20.0;
@@ -342,7 +339,7 @@ const DESFAZER_ATALHO: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl+Z"
 };
-const SALVAR_ATALHO: &str = if cfg!(target_os = "macos") {
+pub const SALVAR_ATALHO: &str = if cfg!(target_os = "macos") {
     "Cmd+S"
 } else {
     "Ctrl+S"

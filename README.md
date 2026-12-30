@@ -42,6 +42,7 @@ No Linux e no macOS, cada execução abre a seleção (veja "Atalho de teclado")
 | Redimensionar em 1 pixel | Shift + setas |
 | Copiar | Enter ou Ctrl+C |
 | Salvar em PNG, JPG ou WebP | Ctrl+S, e escolher o tipo ou a extensão |
+| Fixar na tela | F (veja "Print fixado") |
 | Cancelar | Esc (pede confirmação se houver marcações) |
 
 ### Marcações
@@ -62,6 +63,21 @@ Cores: 1 a 6. Espessura: G. Desfazer: Ctrl+Z. Refazer: Ctrl+Shift+Z ou Ctrl+Y.
 A cor e a espessura valem também para a marcação selecionada, e são lembradas no próximo print.
 
 No macOS, use Cmd no lugar de Ctrl.
+
+### Print fixado
+
+"Fixar" deixa a área selecionada, com as marcações, em uma janela sempre no topo, no mesmo lugar da tela. Serve
+para consultar um print enquanto se digita em outro programa. Dá para ter vários ao mesmo tempo.
+
+| Ação | Como |
+|------|------|
+| Mover | arrastar a imagem |
+| Redimensionar | puxar qualquer borda ou canto; ou + e -. A proporção é mantida |
+| Copiar | o botão que aparece com o mouse em cima, ou Ctrl+C |
+| Salvar | o botão que aparece com o mouse em cima, ou Ctrl+S |
+| Fechar | o X que aparece com o mouse em cima, ou Esc |
+
+Os atalhos valem depois de clicar na janela.
 
 ### Vídeo (só no Windows)
 
