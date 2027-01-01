@@ -5,8 +5,6 @@ use eframe::egui::{CursorIcon, Pos2, Rect, Vec2, pos2, vec2};
 /// Distância da borda em que o mouse já a agarra.
 const PEGA: f32 = 8.0;
 const FOLGA_BARRA: f32 = 10.0;
-/// Distância em que a divisa entre dois monitores atrai a borda, para dar para pegar um monitor exato.
-const IMA: f32 = 8.0;
 
 /// O que o mouse segura em cada eixo: -1 = borda mínima, 1 = borda máxima, 0 = nenhuma.
 /// Com os dois eixos em 0, o arraste move a seleção inteira.
@@ -55,7 +53,6 @@ impl Arraste {
         let mut r = sel;
         let x = ate_a_borda(p.x, alvo.x, tela.min.x, tela.max.x, px);
         let y = ate_a_borda(p.y, alvo.y, tela.min.y, tela.max.y, px);
-        let Pos2 { x, y } = na_divisa(pos2(x, y), telas);
         match self.x {
             -1 => r.min.x = x,
             1 => r.max.x = x,
@@ -109,31 +106,6 @@ pub fn sobrepoe(a: Rect, b: Rect) -> bool {
 
 pub fn uniao(telas: &[Rect]) -> Rect {
     telas.iter().fold(Rect::NOTHING, |a, b| a.union(*b))
-}
-
-/// Encosta o ponto na divisa entre monitores, se estiver perto dela.
-pub fn na_divisa(p: Pos2, telas: &[Rect]) -> Pos2 {
-    let fora = uniao(telas);
-    let puxar = |v: f32, min: f32, max: f32, bordas: &mut dyn Iterator<Item = f32>| {
-        bordas
-            .filter(|b| *b > min && *b < max && (b - v).abs() <= IMA)
-            .min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs()))
-            .unwrap_or(v)
-    };
-    pos2(
-        puxar(
-            p.x,
-            fora.min.x,
-            fora.max.x,
-            &mut telas.iter().flat_map(|t| [t.min.x, t.max.x]),
-        ),
-        puxar(
-            p.y,
-            fora.min.y,
-            fora.max.y,
-            &mut telas.iter().flat_map(|t| [t.min.y, t.max.y]),
-        ),
-    )
 }
 
 pub fn mover(sel: Rect, delta: Vec2, tela: Rect) -> Rect {
@@ -256,12 +228,13 @@ mod tests {
     }
 
     #[test]
-    fn divisa_entre_monitores_atrai_mas_a_borda_externa_nao() {
-        let perto = |x| na_divisa(pos2(x, 500.0), &duas_telas()).x;
-        assert_eq!(
-            [perto(-6.0), perto(5.0), perto(20.0), perto(1915.0)],
-            [0.0, 0.0, 20.0, 1915.0]
-        );
+    fn recorte_perto_da_borda_do_monitor_fica_onde_o_mouse_esta() {
+        let inicio = ret(500.0, 100.0, 500.0, 100.0);
+        for x in [-6.0, -1.0, 1.0, 5.0, 1915.0] {
+            let p = pos2(x, 500.0);
+            let r = Arraste::nova_selecao().aplicar(inicio, p, &duas_telas(), 1.0);
+            assert_eq!(r.max, p);
+        }
     }
 
     #[test]

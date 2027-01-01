@@ -18,8 +18,7 @@ use crate::idioma::t;
 use crate::marcas::{Estilo, FOLGA_TEXTO, Forma, Marca, Quadro, TRACOS};
 use crate::preferencias;
 use crate::selecao::{
-    Arraste, barra_dentro, em_pixels, lugar_da_barra, mover, na_divisa, redimensionar, sobrepoe,
-    uniao,
+    Arraste, barra_dentro, em_pixels, lugar_da_barra, mover, redimensionar, sobrepoe, uniao,
 };
 
 #[derive(Clone, Copy)]
@@ -711,7 +710,6 @@ impl<'a> App<'a> {
         }
         // Com marcações feitas, clicar fora não recomeça o recorte: elas se perderiam.
         if self.gesto.is_none() && self.quadro.marcas.is_empty() {
-            let p = na_divisa(p, &self.areas());
             self.selecao = Some(Rect::from_min_max(p, p));
             self.desvio = Vec2::ZERO;
             self.gesto = Some(Gesto::Recortar(Arraste::nova_selecao()));
